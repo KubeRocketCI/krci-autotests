@@ -1,6 +1,6 @@
 """Flow-level wrappers for CDPipeline/Stage lifecycles and deploy assertions.
 
-Stage CR names follow the webhook-enforced `<cdPipeline>-<stage>` convention;
+Stage CR names follow the portal `<cdPipeline>-<stage>` convention;
 deploy namespaces follow `<platform-ns>-<pipeline>-<stage>`.
 """
 
