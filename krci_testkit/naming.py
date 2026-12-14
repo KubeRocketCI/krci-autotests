@@ -91,7 +91,10 @@ def image_stream_name(codebase: str, branch: str) -> str:
 
 
 def stage_cr_name(pipeline: str, stage: str) -> str:
-    """Stage CR name (webhook-enforced <cdPipeline>-<stage>)."""
+    """Stage CR name <cdPipeline>-<stage>, the portal convention.
+
+    The CRD caps <spec.cdPipeline>-<spec.name> at 63 characters; no component
+    checks that the CR name follows the convention."""
     return f"{pipeline}-{stage}"
 
 
