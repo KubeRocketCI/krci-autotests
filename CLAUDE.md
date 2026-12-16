@@ -3,6 +3,12 @@
 Platform-level E2E suite for KubeRocketCI. Tests cross-component journeys ONLY
 (onboard → build → deploy); single-operator checks belong in the operator's own repo.
 
+## Agent skills
+
+- Before filing, reading or closing an issue, or opening a PR: `docs/agents/issue-tracker.md` (Jira `EPMDEDP`, PRs on GitHub). A close always sets resolution Done.
+- Before triage or labeling: `docs/agents/triage-labels.md` (default five labels).
+- Before domain work: `GLOSSARY.md`, then the ADRs of the area in `docs/adr/` (`docs/agents/domain.md`, single-context).
+
 ## Layering (enforced by import-linter — `make lint`)
 
 tests/* → tests/utils + tests/ui/pageobjects → krci_testkit → external libs
