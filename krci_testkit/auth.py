@@ -4,9 +4,10 @@ The portal's token login is the supported strategy for all target environments;
 a different strategy would be a new module behind this same function, added only
 when an environment actually requires it.
 
-The accessors are also the single gate on the UI-only config: portal facts are
-optional in KrciConfig so an API-only run needs no portal at all, and a UI test
-that reaches for a missing one fails here by name instead of on a `None` URL."""
+The accessors are also the single gate on the portal config: portal facts are
+optional in KrciConfig so an API-only run needs no portal at all, and a UI or
+Portal API test that reaches for a missing one fails here by name instead of on
+a `None` URL."""
 
 import httpx
 
@@ -17,13 +18,13 @@ _REQUEST_TIMEOUT = 30.0
 
 def portal_url(cfg: KrciConfig) -> str:
     if not cfg.portal_url:
-        raise ValueError("KRCI_PORTAL_URL is required to run UI tests")
+        raise ValueError("KRCI_PORTAL_URL is required to run UI and Portal API tests")
     return cfg.portal_url
 
 
 def portal_token(cfg: KrciConfig) -> str:
     if not cfg.portal_token:
-        raise ValueError("KRCI_PORTAL_TOKEN is required to run UI tests")
+        raise ValueError("KRCI_PORTAL_TOKEN is required to run UI and Portal API tests")
     return cfg.portal_token.get_secret_value()
 
 

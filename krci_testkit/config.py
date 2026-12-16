@@ -17,9 +17,9 @@ class KrciConfig(BaseSettings):
 
     kube_context: str | None = None  # None → kubeconfig current-context or in-cluster
     namespace: str  # platform namespace holding KRCI CRs
-    # Portal facts are UI-only: an API-only run must not have to invent them. Both
-    # are read through krci_testkit.auth, which raises a named error when a UI test
-    # needs one that is unset.
+    # Portal facts serve the UI and Portal API tests only: an API-only run must not
+    # have to invent them. Both are read through krci_testkit.auth, which raises a
+    # named error when a test needs one that is unset.
     portal_url: str | None = None
     portal_token: SecretStr | None = None  # ServiceAccount token (the only auth strategy)
     git_group: str  # VCS group/org path prefix for created repos

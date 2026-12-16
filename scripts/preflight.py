@@ -14,6 +14,7 @@ from krci_testkit.clusters import Cluster, NotFound
 from krci_testkit.config import load_config
 from krci_testkit.git_servers import connected_git_server, git_credentials
 from krci_testkit.models import CDPipeline, Codebase, PipelineRun, Stage, name_of
+from krci_testkit.portal import REQUIRED_CONTRACT, contract_supports, portal_client
 
 
 def main() -> int:
@@ -50,11 +51,11 @@ def main() -> int:
     else:
         print(f"OK   rbac: test CR kinds readable in namespace '{cluster.namespace}'")
 
-    # The portal checks gate the UI suite alone. An API-only run leaves KRCI_PORTAL_*
+    # The portal checks gate the UI and Portal API tests alone. An API-only run leaves KRCI_PORTAL_*
     # unset, and reporting that as a failure would train the reader to ignore the
     # verdict — so an unset value is announced as a skip and the exit code stays clean.
     if cfg.portal_url is None:
-        print("SKIP portal: KRCI_PORTAL_URL unset (UI tests cannot run)")
+        print("SKIP portal: KRCI_PORTAL_URL unset (UI and Portal API tests cannot run)")
     else:
         try:
             resp = httpx.get(
@@ -89,7 +90,7 @@ def main() -> int:
             failures.append(f"github token check failed: {exc}")
 
     if cfg.portal_token is None:
-        print("SKIP portal token: KRCI_PORTAL_TOKEN unset (UI tests cannot run)")
+        print("SKIP portal token: KRCI_PORTAL_TOKEN unset (UI and Portal API tests cannot run)")
     else:
         try:
             # Reachability above says nothing about the token, and the token is what
@@ -98,6 +99,19 @@ def main() -> int:
             print(f"OK   portal token: accepted as '{identity}'")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"portal token check failed: {exc}")
+
+    if cfg.portal_url is not None and cfg.portal_token is not None:
+        try:
+            version = portal_client(cfg, request_timeout=30).contract_version()
+            if contract_supports(version, REQUIRED_CONTRACT):
+                print(f"OK   portal api: contract {version}")
+            else:
+                failures.append(
+                    f"portal api: contract {version} does not serve the Portal API tests "
+                    f"(needs {REQUIRED_CONTRACT} or a later minor of its major)"
+                )
+        except Exception as exc:  # noqa: BLE001
+            failures.append(f"portal api check failed: {exc}")
 
     for failure in failures:
         print(f"FAIL {failure}")

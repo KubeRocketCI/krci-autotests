@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from krci_testkit.errors import NotFound
+from krci_testkit.errors import NotFound, Unavailable
 from krci_testkit.models import Codebase, CodebaseBranch
 from krci_testkit.waits import (
     FailFast,
@@ -73,6 +73,7 @@ def test_knob_ini_names_are_stable():
         "krci_timeout_change_merge",
         "krci_timeout_deploy_success",
         "krci_timeout_vcs_request",
+        "krci_timeout_portal_request",
         "krci_timeout_git_server_connected",
         "krci_poll_interval",
         "krci_timeout_ui_expect",
@@ -227,6 +228,18 @@ def test_transient_errors_are_retried_only_from_allowlist():
         return "ok"
 
     assert wait_for(flaky_fetch, lambda v: v == "ok", timeout=10, interval=0) == "ok"
+
+
+def test_an_unavailable_server_is_retried():
+    attempts = []
+
+    def unavailable_then_ok():
+        attempts.append(1)
+        if len(attempts) < 2:
+            raise Unavailable("503")
+        return "ok"
+
+    assert wait_for(unavailable_then_ok, lambda v: v == "ok", timeout=10, interval=0) == "ok"
 
 
 def test_non_allowlisted_error_propagates():

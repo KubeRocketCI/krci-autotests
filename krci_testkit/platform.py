@@ -74,6 +74,14 @@ class VersioningType(StrEnum):
     SEMVER = "semver"
 
 
+class PortalErrorReason(StrEnum):
+    """Portal REST error envelope `error.reason`: the machine-readable tag of a
+    failed call. The contract lists the closed set; only the tags the suite
+    asserts on are named here."""
+
+    BRANCH_EXISTS = "branch_exists"
+
+
 class QualityGateType(StrEnum):
     """Stage spec.qualityGates[].qualityGateType. The CRD types it as free `str`;
     the portal's vocabulary is manual/autotests."""

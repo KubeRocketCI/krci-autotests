@@ -19,6 +19,8 @@ Coverage:
   stage-to-stage Promote via verified image streams, asserted through deploy PipelineRuns,
   ArgoCD Application health and CodebaseImageStream tags.
 - **Portal UI** — token login, Overview widgets, Projects list.
+- **Portal REST API** — Branch create through the Portal, read until available, duplicate
+  refused with 409 `branch_exists`.
 
 VCS access goes through the `VCSProvider` protocol; clients exist for GitLab, GitHub,
 Bitbucket Cloud and Gerrit. Where a provider has no native equivalent of a neutral merge
@@ -61,9 +63,9 @@ KRCI_GIT_GROUP=      # VCS group/org the suite creates repos in, e.g. mygroup
 KRCI_KUBE_CONTEXT=   # only if the cluster is not your current kubeconfig context
 ```
 
-Add `KRCI_PORTAL_URL` and `KRCI_PORTAL_TOKEN` for the UI suite (`make test SUITE=smoke-ui`); an
-API-only run needs neither. Every other variable has a working default — see
-[Configuration](#configuration).
+Add `KRCI_PORTAL_URL` and `KRCI_PORTAL_TOKEN` for the UI suite (`make test SUITE=smoke-ui`) and
+the Portal API suite (`make test SUITE=portal-api`); an API-only run needs neither. Every other
+variable has a working default — see [Configuration](#configuration).
 
 The API suite creates **real resources on the target cluster and Git server**: uniquely named
 codebases, their repositories, and changes that get merged. Point `KRCI_GIT_GROUP` at a group
@@ -78,8 +80,8 @@ variables win over file values. Copy `.env.example` to `.env` to start.
 |---------------------|--------------------------------------------------------------------------|-----------------|
 | `KRCI_KUBE_CONTEXT` | kubeconfig context; empty = current context / in-cluster                 | empty           |
 | `KRCI_NAMESPACE`    | platform namespace holding KRCI CRs                                      | required        |
-| `KRCI_PORTAL_URL`   | portal base URL                                                          | required for UI |
-| `KRCI_PORTAL_TOKEN` | ServiceAccount bearer token for portal login                             | required for UI |
+| `KRCI_PORTAL_URL`   | portal base URL                                                          | required for UI and Portal API |
+| `KRCI_PORTAL_TOKEN` | ServiceAccount bearer token for portal login and the Portal REST API     | required for UI and Portal API |
 | `KRCI_GIT_GROUP`    | VCS group/org path prefix for created repos (see below)                  | required        |
 | `KRCI_GIT_SERVER`   | GitServer CR name to test — always explicit; change `KRCI_GIT_GROUP` together with it (org paths differ per provider) | required |
 | `KRCI_GIT_API_URL`  | explicit API endpoint, for a provider whose host is not one (Gerrit)      | derived         |
@@ -105,8 +107,10 @@ Any ServiceAccount token the portal accepts, e.g.
 kubectl -n <platform-ns> create token <admin-sa> --duration=24h
 ```
 
-The SA needs enough RBAC to read what the portal shows. Tokens are typically short-lived —
-refresh before a run.
+The SA needs enough RBAC to read what the portal shows; the Portal API tests also create
+CodebaseBranches with it. Tokens are typically short-lived — refresh before a run.
+`make preflight` checks that the Portal REST API answers with the token and serves the contract
+version the client needs (`krci_testkit.portal.REQUIRED_CONTRACT`).
 
 An API-only run needs no portal at all: leave both `KRCI_PORTAL_*` empty and `make preflight`
 reports them as skipped instead of failed.
@@ -126,6 +130,7 @@ both derive from that, so adding a knob is a single edit.
 | `krci_timeout_change_merge`    | 180     |
 | `krci_timeout_deploy_success`  | 900     |
 | `krci_timeout_ui_expect`       | 15      |
+| `krci_timeout_portal_request`  | 30      |
 | `krci_poll_interval`           | 5       |
 
 Override per run with `pytest -o krci_timeout_build_success=1800`, or
@@ -143,6 +148,7 @@ make suites                    # the defined suites and their case counts
 make test SUITE=smoke          # full smoke (API + UI)
 make test SUITE=smoke-api      # API smoke only
 make test SUITE=smoke-ui       # UI smoke only (headless)
+make test SUITE=portal-api     # scenarios through the Portal REST API
 make test SUITE=regression     # core regression (onboarding, branch CRUD, deploy flows)
 make test SUITE=stack-matrix   # onboarding for every stack in the catalog (long)
 make test SUITE=journey     # full-chain provider-certification journey
