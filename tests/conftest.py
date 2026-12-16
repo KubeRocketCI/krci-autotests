@@ -9,6 +9,7 @@ from krci_testkit.clusters import Cluster
 from krci_testkit.config import KrciConfig, load_config
 from krci_testkit.git_servers import connected_git_server, git_credentials
 from krci_testkit.models import Codebase, GitServer, git_url_path_of
+from krci_testkit.portal import PortalClient, portal_client
 from krci_testkit.scaffolds import template_files
 from krci_testkit.waits import Timeouts, timeout_knobs
 from tests.test_data.codebase_data import CodebaseTestData
@@ -138,6 +139,13 @@ def vcs(
         poll_interval=timeouts.poll_interval,
         request_timeout=timeouts.vcs_request,
     )
+
+
+@pytest.fixture(scope="session")
+def portal(cfg: KrciConfig, timeouts: Timeouts) -> PortalClient:
+    """Portal REST client, authenticated with KRCI_PORTAL_TOKEN. Fails at setup
+    with the name of an unset KRCI_PORTAL_URL or KRCI_PORTAL_TOKEN."""
+    return portal_client(cfg, request_timeout=timeouts.portal_request)
 
 
 @pytest.fixture(scope="session")

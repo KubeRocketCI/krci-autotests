@@ -63,14 +63,15 @@ class GerritRecorder(Recorder):
         return httpx.Response(status, content=guarded, headers=headers)
 
 
-def raw_transport(content: bytes, *, expect_path: str):
-    """Transport serving one raw (non-JSON) body — the double for tarball fetches.
-    expect_path pins the endpoint so a wrong URL fails the test, not the decode."""
+def raw_transport(content: bytes, *, expect_path: str, status: int = 200):
+    """Transport serving one raw (non-JSON) body — the double for tarball fetches
+    and for error pages of a proxy. expect_path pins the endpoint so a wrong URL
+    fails the test, not the decode."""
     import httpx
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == expect_path
-        return httpx.Response(200, content=content)
+        return httpx.Response(status, content=content)
 
     return httpx.MockTransport(handler)
 

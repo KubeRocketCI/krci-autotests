@@ -5,18 +5,51 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
+from krci_testkit.clusters import Cluster
+from krci_testkit.models import Codebase, name_of
 from krci_testkit.platform import VersioningType
+from krci_testkit.portal import PortalClient
+from krci_testkit.waits import Timeouts
 from tests.conftest import OwnedCodebase, OwnedImportedCodebase
-from tests.test_data.codebase_data import cloned_codebase, created_codebase, imported_codebase
+from tests.test_data.codebase_data import (
+    BranchTestData,
+    cloned_codebase,
+    created_codebase,
+    imported_codebase,
+    nested_feature_branch,
+)
 from tests.test_data.deploy_data import CDPipelineTestData
 from tests.test_data.stacks import HELM_LIBRARY, PY_FASTAPI
 from tests.utils.cdpipeline_utils import CDPipelineUtils
+from tests.utils.portal_utils import PortalBranches
 
 
 @pytest.fixture
 def branch_codebase(owned_codebase: OwnedCodebase):
     """Owned by the feature-branch lifecycle test."""
     return owned_codebase(created_codebase(HELM_LIBRARY, "brch"))
+
+
+@pytest.fixture
+def portal_codebase(owned_codebase: OwnedCodebase):
+    """Owned by the Portal Branch lifecycle test."""
+    return owned_codebase(created_codebase(HELM_LIBRARY, "prtl"))
+
+
+@pytest.fixture
+def portal_branches(portal: PortalClient, cluster: Cluster, timeouts: Timeouts) -> PortalBranches:
+    return PortalBranches(portal, cluster, timeouts)
+
+
+@pytest.fixture
+def portal_branch_data(
+    portal_branches: PortalBranches, portal_codebase: Codebase
+) -> Iterator[BranchTestData]:
+    """The Git branch the Portal Branch lifecycle test creates. Teardown deletes
+    every CodebaseBranch of the Project with that Git branch name."""
+    branch = nested_feature_branch("prtl")
+    yield branch
+    portal_branches.delete(name_of(portal_codebase), branch.branch_name)
 
 
 @pytest.fixture

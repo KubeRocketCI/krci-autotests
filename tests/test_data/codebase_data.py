@@ -178,6 +178,11 @@ def feature_branch(prefix: str = "ftr") -> BranchTestData:
     return BranchTestData(branch_name=unique_name(prefix))
 
 
+def nested_feature_branch(prefix: str) -> BranchTestData:
+    """A feature branch under `feature/`: the Git branch name holds a slash."""
+    return BranchTestData(branch_name=f"feature/{unique_name(prefix)}")
+
+
 def release_branch() -> BranchTestData:
     return BranchTestData(branch_name=unique_name("rel"), release=True, version="0.1.0-RC.1")
 

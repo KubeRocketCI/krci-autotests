@@ -14,7 +14,7 @@ from typing import Any, Literal
 import httpx
 import yaml
 
-from krci_testkit.errors import NotFound
+from krci_testkit.errors import NotFound, Unavailable
 from krci_testkit.platform import GitBranchStatus, ReconcileResult
 
 log = logging.getLogger(__name__)
@@ -23,6 +23,7 @@ TRANSIENT_ERRORS: tuple[type[BaseException], ...] = (
     httpx.TransportError,  # connection blips to the API server
     ConnectionError,
     TimeoutError,
+    Unavailable,  # a gateway or server restarting behind it
 )
 
 
@@ -59,6 +60,9 @@ class Timeouts:
         900, "seconds for a deploy PipelineRun to succeed (incl. ArgoCD sync)"
     )
     vcs_request: int = _knob(30, "seconds for a single VCS API request before it is abandoned")
+    portal_request: int = _knob(
+        30, "seconds for a single Portal API request before it is abandoned"
+    )
     git_server_connected: int = _knob(
         300, "seconds for the GitServer to report connected after a platform (re)deploy"
     )
