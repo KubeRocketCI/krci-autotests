@@ -27,7 +27,7 @@ _MAX_SCENARIO_TAG = 5
 # Longest slug that leaves a scenario tag intact inside unique_name's budget.
 MAX_SLUG = max_prefix_len() - _MAX_SCENARIO_TAG - 1
 
-_TEMPLATE_REPO_OWNER = "https://github.com/epmd-edp"
+_TEMPLATE_REPO_OWNER = "https://github.com/KubeRocketCI"
 
 
 @dataclass(frozen=True)
@@ -67,7 +67,7 @@ class Stack:
         """The public scaffold the create strategy clones (<lang>-<buildTool>-<framework>).
         Clone scenarios use it as their source: no credentials, and its content matches
         this stack's pipelines. Marketplace Templates carry their own source instead."""
-        return f"{_TEMPLATE_REPO_OWNER}/{self.lang}-{self.build_tool}-{self.framework}.git"
+        return f"{_TEMPLATE_REPO_OWNER}/tmpl-{self.lang}-{self.build_tool}-{self.framework}.git"
 
 
 _STACKS: tuple[Stack, ...] = (
@@ -76,9 +76,7 @@ _STACKS: tuple[Stack, ...] = (
     Stack("c", "none", "make", "application", "nonema"),
     Stack("cpp", "none", "cmake", "application", "cnoneca"),
     Stack("cpp", "none", "make", "application", "cnonema"),
-    Stack("csharp", "dotnet-3.1", "dotnet", "application", "dotnet3da"),
-    Stack("csharp", "dotnet-6.0", "dotnet", "application", "dotnet6da"),
-    Stack("go", "beego", "go", "application", "beegoga"),
+    Stack("csharp", "dotnet-10.0", "dotnet", "application", "dotnetda"),
     Stack("go", "gin", "go", "application", "ginga"),
     Stack("go", "operator-sdk", "go", "application", "operatoga"),
     Stack("helm", "helm", "helm", "application", "helmha"),
@@ -105,9 +103,7 @@ _STACKS: tuple[Stack, ...] = (
     Stack("python", "python-3.13", "python", "application", "python3pa"),
     # library
     Stack("container", "docker", "kaniko", "library", "dockerkl"),
-    Stack("csharp", "dotnet-3.1", "dotnet", "library", "dotnet3dl"),
-    Stack("csharp", "dotnet-6.0", "dotnet", "library", "dotnet6dl"),
-    Stack("groovy-pipeline", "codenarc", "codenarc", "library", "codenarcl"),
+    Stack("csharp", "dotnet-10.0", "dotnet", "library", "dotnetdl"),
     Stack("hcl", "terraform", "terraform", "library", "terrafotl"),
     Stack("helm", "charts", "helm", "library", "chartshl"),
     Stack("helm", "pipeline", "helm", "library", "pipelinhl", 0.5),

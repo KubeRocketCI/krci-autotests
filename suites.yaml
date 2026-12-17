@@ -92,8 +92,8 @@ external-sources:
   parallel: 2
   tests:
     # Case id = the external_sources.py entry key.
-    - "tests/api/codebase/test_external_source.py::test_external_clone_lifecycle[epmd-edp-java-gradle-java21-lib]"
-    - "tests/api/codebase/test_external_source.py::test_external_import_lifecycle[epmd-edp-java-maven-java21-app]"
+    - "tests/api/codebase/test_external_source.py::test_external_clone_lifecycle[tmpl-java-gradle-java21-lib]"
+    - "tests/api/codebase/test_external_source.py::test_external_import_lifecycle[tmpl-java-maven-java21-app]"
 
 github-smoke:
   description: Example of a suite composed from cases other suites already run.

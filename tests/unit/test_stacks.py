@@ -85,7 +85,7 @@ def test_only_applications_are_deployable():
 
 def test_template_repo_url_follows_the_scaffold_naming():
     stack = CATALOG["helm-helm-pipeline-lib"]
-    assert stack.template_repo_url == "https://github.com/epmd-edp/helm-helm-pipeline.git"
+    assert stack.template_repo_url == "https://github.com/KubeRocketCI/tmpl-helm-helm-pipeline.git"
 
 
 def test_unique_name_accepts_the_longest_derived_prefix():
