@@ -22,7 +22,7 @@ def _tarball(entries: dict[str, bytes], root: str = "owner-repo-abc123") -> byte
 
 
 def _transport(payload: bytes):
-    return raw_transport(payload, expect_path="/repos/epmd-edp/go-go-gin/tarball")
+    return raw_transport(payload, expect_path="/repos/KubeRocketCI/tmpl-go-go-gin/tarball")
 
 
 def test_template_files_strips_root_and_keeps_text_and_binary():
@@ -33,7 +33,7 @@ def test_template_files_strips_root_and_keeps_text_and_binary():
         }
     )
     files = template_files(
-        "https://github.com/epmd-edp/go-go-gin.git", transport=_transport(payload)
+        "https://github.com/KubeRocketCI/tmpl-go-go-gin.git", transport=_transport(payload)
     )
     assert files["go.mod"] == "module app\n"
     assert files["gradle/wrapper/gradle-wrapper.jar"] == b"\x00\x01\x02binary"

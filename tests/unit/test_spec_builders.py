@@ -66,7 +66,9 @@ def test_codebase_spec_carries_semver_start_version():
 def test_codebase_spec_carries_the_clone_source():
     spec = codebase_spec(cloned_codebase(HELM_LIBRARY, "cln"), **_GIT)
     assert spec["strategy"] == "clone"
-    assert spec["repository"] == {"url": "https://github.com/epmd-edp/helm-helm-pipeline.git"}
+    assert spec["repository"] == {
+        "url": "https://github.com/KubeRocketCI/tmpl-helm-helm-pipeline.git"
+    }
 
 
 def test_codebase_spec_honours_an_explicit_git_url_path():

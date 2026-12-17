@@ -4,7 +4,7 @@ catalog does not derive.
 The catalog lifecycle tests stay URL-free (sources always derive from the Stack);
 an entry here is how a SPECIFIC repo becomes a selectable case: one entry plus one
 suites.yaml line, no test code. The baseline entries point at the platform's own
-epmd-edp repos; replace or extend with any repo that has a real behavior to prove.
+KubeRocketCI tmpl-* repos; replace or extend with any repo that has a real behavior to prove.
 
 Import sources must be public github.com repos (the seed is fetched as a tarball);
 clone sources can be any URL the operator can reach.
@@ -28,18 +28,18 @@ class ExternalSource:
 
 EXTERNAL_CLONE_SOURCES: tuple[ExternalSource, ...] = (
     ExternalSource(
-        key="epmd-edp-java-gradle-java21-lib",
+        key="tmpl-java-gradle-java21-lib",
         slug="jgl21",
         stack=CATALOG["java-gradle-java21-lib"],
-        url="https://github.com/epmd-edp/java-gradle-java21.git",
+        url="https://github.com/KubeRocketCI/tmpl-java-gradle-java21.git",
     ),
 )
 
 EXTERNAL_IMPORT_SOURCES: tuple[ExternalSource, ...] = (
     ExternalSource(
-        key="epmd-edp-java-maven-java21-app",
+        key="tmpl-java-maven-java21-app",
         slug="jma21",
         stack=CATALOG["java-maven-java21-app"],
-        url="https://github.com/epmd-edp/java-maven-java21.git",
+        url="https://github.com/KubeRocketCI/tmpl-java-maven-java21.git",
     ),
 )
