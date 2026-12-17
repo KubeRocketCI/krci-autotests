@@ -92,3 +92,72 @@ def test_unique_name_accepts_the_longest_derived_prefix():
     """The budget this catalog is sized against, exercised end to end."""
     longest = max(CATALOG.values(), key=lambda s: len(s.slug))
     assert unique_name(f"x-{longest.slug}").startswith("at-x-")
+
+
+# Every create-strategy template the platform ships.
+PLATFORM_TEMPLATES = frozenset(
+    {
+        "tmpl-c-cmake-none",
+        "tmpl-c-make-none",
+        "tmpl-container-kaniko-docker",
+        "tmpl-cpp-cmake-none",
+        "tmpl-cpp-make-none",
+        "tmpl-csharp-dotnet-dotnet-10.0",
+        "tmpl-go-go-gin",
+        "tmpl-go-go-operator-sdk",
+        "tmpl-hcl-terraform-aws",
+        "tmpl-hcl-terraform-terraform",
+        "tmpl-helm-helm-charts",
+        "tmpl-helm-helm-gitops",
+        "tmpl-helm-helm-helm",
+        "tmpl-helm-helm-pipeline",
+        "tmpl-java-gradle-java17",
+        "tmpl-java-gradle-java21",
+        "tmpl-java-gradle-java25",
+        "tmpl-java-maven-java17",
+        "tmpl-java-maven-java21",
+        "tmpl-java-maven-java25",
+        "tmpl-javascript-npm-angular",
+        "tmpl-javascript-npm-antora",
+        "tmpl-javascript-npm-express",
+        "tmpl-javascript-npm-next",
+        "tmpl-javascript-npm-react",
+        "tmpl-javascript-npm-vue",
+        "tmpl-javascript-pnpm-angular",
+        "tmpl-javascript-pnpm-antora",
+        "tmpl-javascript-pnpm-express",
+        "tmpl-javascript-pnpm-next",
+        "tmpl-javascript-pnpm-react",
+        "tmpl-javascript-pnpm-vue",
+        "tmpl-python-python-ansible",
+        "tmpl-python-python-fastapi",
+        "tmpl-python-python-flask",
+        "tmpl-python-python-python-3.13",
+        "tmpl-rego-opa-opa",
+    }
+)
+# Onboarded by scripts/bootstrap.py, not by a catalog scenario.
+BOOTSTRAPPED_TEMPLATES = frozenset({"tmpl-helm-helm-gitops"})
+REMOVED_FRAMEWORKS = {
+    "beego",
+    "groovy-pipeline",
+    "codenarc",
+    "dotnet-3.1",
+    "dotnet-6.0",
+    "java8",
+    "java11",
+    "multimodule",
+}
+
+
+def test_every_platform_template_has_a_create_scenario():
+    """A template missing from the catalog would never be created by the suite."""
+    covered = {
+        stack.template_repo_url.rsplit("/", 1)[1].removesuffix(".git") for stack in CATALOG.values()
+    }
+    assert covered == PLATFORM_TEMPLATES - BOOTSTRAPPED_TEMPLATES
+
+
+def test_no_stack_uses_a_removed_technology():
+    assert not {stack.framework for stack in CATALOG.values()} & REMOVED_FRAMEWORKS
+    assert not {stack.lang for stack in CATALOG.values()} & {"groovy"}
