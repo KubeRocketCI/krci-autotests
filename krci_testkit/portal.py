@@ -5,6 +5,7 @@ cluster with it, so Kubernetes RBAC of that token decides every call.
 """
 
 import logging
+from typing import Any
 
 import httpx
 from pydantic import BaseModel, ConfigDict
@@ -13,11 +14,12 @@ from krci_testkit.auth import portal_token, portal_url
 from krci_testkit.clients.protocol import http_client, path_segment
 from krci_testkit.config import KrciConfig
 from krci_testkit.errors import NotFound, Unavailable
+from krci_testkit.platform import PortalRunStatus
 
 log = logging.getLogger(__name__)
 
 # Lowest contract version that serves every route this client calls.
-REQUIRED_CONTRACT = "3.1.0"
+REQUIRED_CONTRACT = "4.8.0"
 
 
 def contract_supports(version: str, required: str) -> bool:
@@ -104,6 +106,55 @@ class PortalBranch(BaseModel):
     portalUrl: str | None
 
 
+class PortalPipelineRun(BaseModel):
+    """The PipelineRun fields the suite reads; the start routes and the basic read answer
+    them and more. Unknown fields are ignored: the contract adds response fields in minor
+    versions."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    namespace: str
+    project: str | None
+    branch: str | None
+    type: str | None
+    status: PortalRunStatus
+    rerunOf: str | None
+
+
+def _created_run(resp: httpx.Response) -> PortalPipelineRun:
+    _raise_for_error(resp)
+    body = _json_object(resp)
+    if resp.status_code != httpx.codes.CREATED or body.get("kind") != "created":
+        raise _unexpected_answer(
+            resp,
+            f"expected 201 with kind created, got status {resp.status_code}, "
+            f"kind {body.get('kind')}",
+        )
+    return PortalPipelineRun.model_validate(body["pipelineRun"])
+
+
+def _unexpected_answer(resp: httpx.Response, message: str) -> PortalError:
+    return PortalError(resp.request.method, resp.request.url.path, resp.status_code, None, message)
+
+
+def _json_object(resp: httpx.Response) -> dict[str, Any]:
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise _unexpected_answer(resp, f"the answer is not a JSON object: {resp.text[:200]}")
+    return body
+
+
+def _run_body(namespace: str, params: dict[str, str] | None) -> dict[str, object]:
+    body: dict[str, object] = {"namespace": namespace}
+    if params:
+        body["params"] = params
+    return body
+
+
 class PortalClient:
     def __init__(
         self,
@@ -141,6 +192,53 @@ class PortalClient:
         )
         _raise_for_error(resp)
         return PortalBranch.model_validate(resp.json())
+
+    def start_build(
+        self,
+        project: str,
+        branch: str,
+        *,
+        namespace: str,
+        params: dict[str, str] | None = None,
+    ) -> PortalPipelineRun:
+        """Start a Build run of a Branch, named by its Git branch name."""
+        log.info("starting a build run of branch %s of project %s via the portal", branch, project)
+        resp = self._http.post(
+            f"/projects/{path_segment(project)}/branches/{path_segment(branch)}/builds",
+            json=_run_body(namespace, params),
+        )
+        return _created_run(resp)
+
+    def rerun(
+        self, name: str, *, namespace: str, params: dict[str, str] | None = None
+    ) -> PortalPipelineRun:
+        """Run the Source run `name` again; `params` overlay its params by name."""
+        log.info("rerunning pipelinerun %s through the portal", name)
+        resp = self._http.post(
+            f"/pipelineruns/{path_segment(name)}/reruns", json=_run_body(namespace, params)
+        )
+        return _created_run(resp)
+
+    def get_pipeline_run(self, name: str, *, namespace: str) -> PortalPipelineRun:
+        """Read a PipelineRun, live or archived, in the basic view."""
+        resp = self._http.get(
+            f"/pipelineruns/{path_segment(name)}", params={"namespace": namespace, "view": "basic"}
+        )
+        _raise_for_error(resp)
+        return PortalPipelineRun.model_validate(resp.json())
+
+    def stop_pipeline_run(self, name: str, *, namespace: str) -> None:
+        """Ask for the PipelineRun to stop. A run that has ended or is gone is left as
+        it is. Any other stop the Portal could not make is a PortalError: it answers
+        200 and tells the failure in the body."""
+        log.info("stopping pipelinerun %s through the portal", name)
+        resp = self._http.patch(
+            f"/pipelineruns/{path_segment(name)}", json={"namespace": namespace, "state": "stopped"}
+        )
+        _raise_for_error(resp)
+        body = _json_object(resp)
+        if body.get("result") == "failed" and body.get("reason") != "not_found":
+            raise _unexpected_answer(resp, f"the run was not stopped: {body.get('reason')}")
 
     def contract_version(self) -> str:
         """The contract version (major.minor.patch) this Portal serves."""

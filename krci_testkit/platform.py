@@ -80,6 +80,26 @@ class PortalErrorReason(StrEnum):
     asserts on are named here."""
 
     BRANCH_EXISTS = "branch_exists"
+    BUILD_IN_PROGRESS = "build_in_progress"
+    RERUN_SUPERSEDED = "rerun_superseded"
+
+
+class PortalRunStatus(StrEnum):
+    """PipelineRun `status` of the Portal REST API. Pending, Running and Cancelling mean in
+    progress; the other values are end statuses."""
+
+    PENDING = "Pending"
+    RUNNING = "Running"
+    CANCELLING = "Cancelling"
+    SUCCEEDED = "Succeeded"
+    FAILED = "Failed"
+    TIMEOUT = "Timeout"
+    CANCELLED = "Cancelled"
+    UNKNOWN = "Unknown"
+
+    @property
+    def in_progress(self) -> bool:
+        return self in {self.PENDING, self.RUNNING, self.CANCELLING}
 
 
 class QualityGateType(StrEnum):

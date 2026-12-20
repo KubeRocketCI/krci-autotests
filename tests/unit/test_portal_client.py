@@ -7,8 +7,14 @@ from pydantic import SecretStr
 
 from krci_testkit.config import KrciConfig
 from krci_testkit.errors import NotFound, Unavailable
-from krci_testkit.platform import PortalErrorReason
-from krci_testkit.portal import PortalClient, PortalError, contract_supports, portal_client
+from krci_testkit.platform import PortalErrorReason, PortalRunStatus
+from krci_testkit.portal import (
+    REQUIRED_CONTRACT,
+    PortalClient,
+    PortalError,
+    contract_supports,
+    portal_client,
+)
 from tests.unit.vcs_mock import Recorder, raw_transport
 
 _PORTAL = "https://portal.test"
@@ -30,6 +36,20 @@ def _branch(name: str, *, available: bool = False) -> dict:
         "available": available,
         "stale": False,
         "portalUrl": None,
+    }
+
+
+def _run(name: str, *, status: str = "Pending", rerun_of: str | None = None) -> dict:
+    return {
+        "name": name,
+        "namespace": "krci",
+        "project": "app",
+        "branch": "feature/x",
+        "type": "build",
+        "status": status,
+        "rerunOf": rerun_of,
+        "startTime": None,
+        "completionTime": None,
     }
 
 
@@ -87,6 +107,164 @@ def test_an_unknown_branch_is_not_found() -> None:
 
     with pytest.raises(NotFound):
         _client(recorder).get_branch("app", "x", namespace="krci")
+
+
+def test_start_build_posts_to_the_branch_builds_route_and_returns_the_new_run() -> None:
+    path = "/rest/v1/projects/app/branches/feature/x/builds"
+    recorder = Recorder({("POST", path): [(201, {"kind": "created", "pipelineRun": _run("b-1")})]})
+
+    run = _client(recorder).start_build("app", "feature/x", namespace="krci")
+
+    request = recorder.requests[0]
+    assert request.url.raw_path == b"/rest/v1/projects/app/branches/feature%2Fx/builds"
+    assert json.loads(request.content) == {"namespace": "krci"}
+    assert (run.name, run.status, run.rerunOf) == ("b-1", PortalRunStatus.PENDING, None)
+
+
+def test_start_build_sends_the_given_params() -> None:
+    path = "/rest/v1/projects/app/branches/main/builds"
+    recorder = Recorder({("POST", path): [(201, {"kind": "created", "pipelineRun": _run("b-1")})]})
+
+    _client(recorder).start_build("app", "main", namespace="krci", params={"A": "1"})
+
+    assert json.loads(recorder.requests[0].content) == {"namespace": "krci", "params": {"A": "1"}}
+
+
+def test_rerun_posts_the_params_to_the_source_run_and_reads_rerun_of() -> None:
+    path = "/rest/v1/pipelineruns/b-1/reruns"
+    created = {"kind": "created", "pipelineRun": _run("r-b-1-x1y2", rerun_of="b-1")}
+    recorder = Recorder({("POST", path): [(201, created)]})
+
+    run = _client(recorder).rerun("b-1", namespace="krci", params={"COMMIT_MESSAGE": "again"})
+
+    assert json.loads(recorder.requests[0].content) == {
+        "namespace": "krci",
+        "params": {"COMMIT_MESSAGE": "again"},
+    }
+    assert (run.name, run.rerunOf) == ("r-b-1-x1y2", "b-1")
+
+
+@pytest.mark.parametrize(
+    ("status", "kind"), [(200, "created"), (201, "dryRun")], ids=["status-200", "kind-dry-run"]
+)
+def test_a_start_that_is_not_a_201_created_is_a_contract_violation(status: int, kind: str) -> None:
+    recorder = Recorder(
+        {("POST", "/rest/v1/pipelineruns/b-1/reruns"): [(status, {"kind": kind, "manifest": {}})]}
+    )
+
+    with pytest.raises(PortalError, match="expected 201 with kind created"):
+        _client(recorder).rerun("b-1", namespace="krci")
+
+
+def test_a_contract_violation_names_the_status_and_the_kind() -> None:
+    answer = {"kind": "created", "pipelineRun": _run("b-1")}
+    recorder = Recorder({("POST", "/rest/v1/pipelineruns/b-1/reruns"): [(200, answer)]})
+
+    with pytest.raises(PortalError, match="status 200, kind created"):
+        _client(recorder).rerun("b-1", namespace="krci")
+
+
+def test_a_start_answer_that_is_not_json_is_a_portal_error() -> None:
+    client = PortalClient(
+        _PORTAL,
+        "tok",
+        verify=False,
+        request_timeout=5,
+        transport=raw_transport(b"<html>OK</html>", expect_path="/rest/v1/pipelineruns/b-1/reruns"),
+    )
+
+    with pytest.raises(PortalError, match="not a JSON object"):
+        client.rerun("b-1", namespace="krci")
+
+
+def test_the_required_contract_serves_the_basic_view_of_the_run_read() -> None:
+    """The `view` query of the run read is rejected by the contract before it."""
+    assert contract_supports("4.8.0", REQUIRED_CONTRACT)
+    assert not contract_supports("4.7.0", REQUIRED_CONTRACT)
+
+
+def test_a_refused_rerun_carries_the_reason_tag_and_the_run_it_names() -> None:
+    envelope = {
+        "error": {
+            "code": "CONFLICT",
+            "reason": "rerun_superseded",
+            "message": "A newer Build run of this Branch exists: the PipelineRun b-2",
+        }
+    }
+    recorder = Recorder({("POST", "/rest/v1/pipelineruns/b-1/reruns"): [(409, envelope)]})
+
+    with pytest.raises(PortalError) as raised:
+        _client(recorder).rerun("b-1", namespace="krci")
+
+    assert raised.value.status == 409
+    assert raised.value.reason == PortalErrorReason.RERUN_SUPERSEDED
+    assert "b-2" in str(raised.value)
+
+
+def test_get_pipeline_run_reads_the_basic_view() -> None:
+    answer = _run("b-1", status="Failed")
+    recorder = Recorder({("GET", "/rest/v1/pipelineruns/b-1"): [(200, answer)]})
+
+    run = _client(recorder).get_pipeline_run("b-1", namespace="krci")
+
+    assert recorder.requests[0].url.params["view"] == "basic"
+    assert recorder.requests[0].url.params["namespace"] == "krci"
+    assert run.status == PortalRunStatus.FAILED
+    assert run.status.in_progress is False
+
+
+@pytest.mark.parametrize(
+    ("status", "in_progress"),
+    [
+        (PortalRunStatus.PENDING, True),
+        (PortalRunStatus.RUNNING, True),
+        (PortalRunStatus.CANCELLING, True),
+        (PortalRunStatus.SUCCEEDED, False),
+        (PortalRunStatus.FAILED, False),
+        (PortalRunStatus.TIMEOUT, False),
+        (PortalRunStatus.CANCELLED, False),
+        (PortalRunStatus.UNKNOWN, False),
+    ],
+)
+def test_a_run_status_says_whether_the_run_is_in_progress(
+    status: PortalRunStatus, in_progress: bool
+) -> None:
+    """The contract: Pending, Running and Cancelling mean in progress; the other
+    values are end statuses."""
+    assert status.in_progress is in_progress
+
+
+def test_stop_pipeline_run_patches_the_stopped_state() -> None:
+    answer = {"namespace": "krci", "name": "b-1", "result": "stopping"}
+    recorder = Recorder({("PATCH", "/rest/v1/pipelineruns/b-1"): [(200, answer)]})
+
+    _client(recorder).stop_pipeline_run("b-1", namespace="krci")
+
+    assert json.loads(recorder.requests[0].content) == {"namespace": "krci", "state": "stopped"}
+
+
+def test_a_stop_the_portal_could_not_make_is_a_portal_error() -> None:
+    """The Portal answers 200 and tells the failure in the body."""
+    answer = {"namespace": "krci", "name": "b-1", "result": "failed", "reason": "forbidden"}
+    recorder = Recorder({("PATCH", "/rest/v1/pipelineruns/b-1"): [(200, answer)]})
+
+    with pytest.raises(PortalError, match="not stopped: forbidden"):
+        _client(recorder).stop_pipeline_run("b-1", namespace="krci")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"result": "skipped", "reason": "already_done"},
+        {"result": "failed", "reason": "not_found"},
+    ],
+    ids=["already-done", "gone"],
+)
+def test_a_run_that_needs_no_stop_is_left_as_it_is(answer: dict[str, str]) -> None:
+    body = {"namespace": "krci", "name": "b-1", **answer}
+    recorder = Recorder({("PATCH", "/rest/v1/pipelineruns/b-1"): [(200, body)]})
+
+    _client(recorder).stop_pipeline_run("b-1", namespace="krci")
 
 
 def test_an_error_page_without_an_envelope_keeps_the_status_and_body() -> None:
