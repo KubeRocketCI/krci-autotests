@@ -15,6 +15,7 @@ from krci_testkit.config import load_config
 from krci_testkit.git_servers import connected_git_server, git_credentials
 from krci_testkit.models import CDPipeline, Codebase, PipelineRun, Stage, name_of
 from krci_testkit.portal import REQUIRED_CONTRACT, contract_supports, portal_client
+from krci_testkit.waits import reconciled
 
 
 def main() -> int:
@@ -112,6 +113,20 @@ def main() -> int:
                 )
         except Exception as exc:  # noqa: BLE001
             failures.append(f"portal api check failed: {exc}")
+
+    if not cfg.portal_project:
+        print(
+            "SKIP portal project: KRCI_PORTAL_PROJECT unset "
+            "(Portal scenarios that start runs cannot run)"
+        )
+    else:
+        try:
+            if reconciled(cluster.get(Codebase, cfg.portal_project)):
+                print(f"OK   portal project: {cfg.portal_project} is available")
+            else:
+                failures.append(f"portal project: Codebase '{cfg.portal_project}' is not available")
+        except Exception as exc:  # noqa: BLE001
+            failures.append(f"portal project check failed: {exc}")
 
     for failure in failures:
         print(f"FAIL {failure}")

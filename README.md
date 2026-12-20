@@ -20,7 +20,8 @@ Coverage:
   ArgoCD Application health and CodebaseImageStream tags.
 - **Portal UI** — token login, Overview widgets, Projects list.
 - **Portal REST API** — Branch create through the Portal, read until available, duplicate
-  refused with 409 `branch_exists`.
+  refused with 409 `branch_exists`; Rerun of a Build run with one changed param, refused with
+  409 `build_in_progress` while the Rerun runs and 409 `rerun_superseded` once it has ended.
 
 VCS access goes through the `VCSProvider` protocol; clients exist for GitLab, GitHub,
 Bitbucket Cloud and Gerrit. Where a provider has no native equivalent of a neutral merge
@@ -82,6 +83,7 @@ variables win over file values. Copy `.env.example` to `.env` to start.
 | `KRCI_NAMESPACE`    | platform namespace holding KRCI CRs                                      | required        |
 | `KRCI_PORTAL_URL`   | portal base URL                                                          | required for UI and Portal API |
 | `KRCI_PORTAL_TOKEN` | ServiceAccount bearer token for portal login and the Portal REST API     | required for UI and Portal API |
+| `KRCI_PORTAL_PROJECT` | existing application or library Project (Codebase, not the gitops one) with a ready default Branch; the Portal API scenarios that start runs create their Branch on it | required for the Build rerun |
 | `KRCI_GIT_GROUP`    | VCS group/org path prefix for created repos (see below)                  | required        |
 | `KRCI_GIT_SERVER`   | GitServer CR name to test — always explicit; change `KRCI_GIT_GROUP` together with it (org paths differ per provider) | required |
 | `KRCI_GIT_API_URL`  | explicit API endpoint, for a provider whose host is not one (Gerrit)      | derived         |
@@ -108,7 +110,7 @@ kubectl -n <platform-ns> create token <admin-sa> --duration=24h
 ```
 
 The SA needs enough RBAC to read what the portal shows; the Portal API tests also create
-CodebaseBranches with it. Tokens are typically short-lived — refresh before a run.
+CodebaseBranches and PipelineRuns with it. Tokens are typically short-lived — refresh before a run.
 `make preflight` checks that the Portal REST API answers with the token and serves the contract
 version the client needs (`krci_testkit.portal.REQUIRED_CONTRACT`).
 

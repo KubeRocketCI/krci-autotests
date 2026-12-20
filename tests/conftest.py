@@ -16,6 +16,7 @@ from tests.test_data.codebase_data import CodebaseTestData
 from tests.utils.cdpipeline_utils import CDPipelineUtils
 from tests.utils.codebase_utils import CodebaseUtils, derive_git_url_path
 from tests.utils.pipelinerun_utils import PipelineRuns
+from tests.utils.portal_utils import PortalBranches
 
 log = logging.getLogger(__name__)
 
@@ -146,6 +147,11 @@ def portal(cfg: KrciConfig, timeouts: Timeouts) -> PortalClient:
     """Portal REST client, authenticated with KRCI_PORTAL_TOKEN. Fails at setup
     with the name of an unset KRCI_PORTAL_URL or KRCI_PORTAL_TOKEN."""
     return portal_client(cfg, request_timeout=timeouts.portal_request)
+
+
+@pytest.fixture
+def portal_branches(portal: PortalClient, cluster: Cluster, timeouts: Timeouts) -> PortalBranches:
+    return PortalBranches(portal, cluster, timeouts)
 
 
 @pytest.fixture(scope="session")

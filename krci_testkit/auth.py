@@ -28,6 +28,12 @@ def portal_token(cfg: KrciConfig) -> str:
     return cfg.portal_token.get_secret_value()
 
 
+def portal_project(cfg: KrciConfig) -> str:
+    if not cfg.portal_project:
+        raise ValueError("KRCI_PORTAL_PROJECT is required to run Portal API tests that start runs")
+    return cfg.portal_project
+
+
 def portal_token_identity(
     cfg: KrciConfig,
     api_server: str,

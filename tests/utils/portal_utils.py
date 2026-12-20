@@ -1,4 +1,4 @@
-"""Branch flows through the Portal REST API.
+"""Branch and run flows through the Portal REST API.
 
 The Portal names a Branch by its Project and Git branch name; the CodebaseBranch
 resource behind it has a generated name. Deletion goes through the cluster: the
@@ -6,11 +6,13 @@ Portal API has no Branch delete route.
 """
 
 import logging
+from typing import Any
 
 from krci_testkit import labels
 from krci_testkit.clusters import Cluster
-from krci_testkit.models import CodebaseBranch, name_of
-from krci_testkit.portal import PortalBranch, PortalClient
+from krci_testkit.errors import NotFound, Unavailable
+from krci_testkit.models import CodebaseBranch, PipelineRun, name_of
+from krci_testkit.portal import PortalBranch, PortalClient, PortalError, PortalPipelineRun
 from krci_testkit.waits import Timeouts, wait_for, wait_gone
 
 log = logging.getLogger(__name__)
@@ -60,3 +62,60 @@ class PortalBranches:
                 interval=self.timeouts.poll_interval,
                 describe=f"codebasebranch {cr_name} deleted",
             )
+
+
+class PortalRuns:
+    """PipelineRuns started through the Portal API. `stop_in_progress` is the
+    teardown: it stops every run this object started that has not ended."""
+
+    def __init__(self, portal: PortalClient, cluster: Cluster, timeouts: Timeouts):
+        self.portal = portal
+        self.cluster = cluster
+        self.timeouts = timeouts
+        self._started: list[str] = []
+
+    def start_build(self, project: str, branch: str) -> PortalPipelineRun:
+        run = self.portal.start_build(project, branch, namespace=self.cluster.namespace)
+        self._started.append(run.name)
+        return run
+
+    def rerun(self, source: str, params: dict[str, str] | None = None) -> PortalPipelineRun:
+        run = self.portal.rerun(source, namespace=self.cluster.namespace, params=params)
+        self._started.append(run.name)
+        return run
+
+    def read(self, name: str) -> PortalPipelineRun:
+        return self.portal.get_pipeline_run(name, namespace=self.cluster.namespace)
+
+    def params_of(self, name: str) -> dict[str, Any]:
+        """The params of a run on the cluster. The Portal object carries none, and Tekton
+        Results can remove a run from the cluster after it ends."""
+        spec = self.cluster.get(PipelineRun, name).spec
+        return {param.name: param.value.root for param in (spec.params if spec else None) or []}
+
+    def wait_ended(self, name: str) -> PortalPipelineRun:
+        return wait_for(
+            lambda: self.read(name),
+            lambda run: not run.status.in_progress,
+            timeout=self.timeouts.build_success,
+            interval=self.timeouts.poll_interval,
+            describe=f"pipelinerun {name} ended",
+        )
+
+    def stop_in_progress(self) -> None:
+        """Every run is tried; the errors are raised together after the last one."""
+        errors: list[Exception] = []
+        for name in self._started:
+            try:
+                self._stop_if_in_progress(name)
+            except NotFound:
+                continue
+            except (PortalError, Unavailable) as exc:
+                errors.append(exc)
+        if errors:
+            raise ExceptionGroup("runs left in progress", errors)
+
+    def _stop_if_in_progress(self, name: str) -> None:
+        if self.read(name).status.in_progress:
+            log.info("stopping pipelinerun %s", name)
+            self.portal.stop_pipeline_run(name, namespace=self.cluster.namespace)

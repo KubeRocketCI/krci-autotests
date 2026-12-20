@@ -9,7 +9,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from krci_testkit.auth import portal_token, portal_token_identity, portal_url
+from krci_testkit.auth import portal_project, portal_token, portal_token_identity, portal_url
 from krci_testkit.config import KrciConfig
 
 _API = "https://api.test:6443"
@@ -59,6 +59,19 @@ def test_missing_portal_url_is_reported_by_its_env_var_name() -> None:
     cfg = KrciConfig(portal_url=None, git_server="gitlab", git_group="grp", namespace="krci")
     with pytest.raises(ValueError, match="KRCI_PORTAL_URL"):
         portal_url(cfg)
+
+
+def test_missing_portal_project_is_reported_by_its_env_var_name() -> None:
+    """The Portal scenarios that start runs need an existing Project; an unset one
+    must name the variable rather than address a Project called None."""
+    cfg = KrciConfig(portal_project=None, git_server="gitlab", git_group="grp", namespace="krci")
+    with pytest.raises(ValueError, match="KRCI_PORTAL_PROJECT"):
+        portal_project(cfg)
+
+
+def test_the_portal_project_is_read_from_config() -> None:
+    cfg = KrciConfig(portal_project="app", git_server="gitlab", git_group="grp", namespace="krci")
+    assert portal_project(cfg) == "app"
 
 
 def test_the_token_is_sent_as_a_bearer_credential() -> None:

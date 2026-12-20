@@ -40,10 +40,11 @@ smoke-ui:
 
 portal-api:
   description: Scenarios through the Portal REST API (needs KRCI_PORTAL_URL and
-    KRCI_PORTAL_TOKEN).
+    KRCI_PORTAL_TOKEN; the Build rerun also needs KRCI_PORTAL_PROJECT).
   parallel: 0
   tests:
     - tests/api/branch/test_portal_branch_lifecycle.py
+    - tests/api/pipelinerun/test_portal_build_rerun.py
 
 regression:
   description: Core regression - onboarding strategies, branch CRUD, CD flows.
