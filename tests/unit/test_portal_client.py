@@ -20,10 +20,10 @@ from tests.unit.vcs_mock import Recorder, raw_transport
 _PORTAL = "https://portal.test"
 
 
-def _branch(name: str, *, available: bool = False) -> dict:
+def _branch(name: str, *, available: bool = False, project: str = "app") -> dict:
     return {
         "name": name,
-        "project": "app",
+        "project": project,
         "default": False,
         "release": False,
         "version": None,
@@ -109,6 +109,82 @@ def test_an_unknown_branch_is_not_found() -> None:
         _client(recorder).get_branch("app", "x", namespace="krci")
 
 
+def _found(*items: dict, next_cursor: str | None = None) -> dict:
+    return {"items": list(items), "nextCursor": next_cursor, "archive": "ready"}
+
+
+def test_find_branches_reads_the_branches_with_one_git_name_and_their_last_build_run() -> None:
+    items = [
+        {**_branch("feature/x", project="app-a"), "lastBuildRun": _run("b-1", status="Succeeded")},
+        {**_branch("feature/x", project="app-b"), "lastBuildRun": None},
+    ]
+    recorder = Recorder({("GET", "/rest/v1/branches"): [(200, _found(*items))]})
+
+    page = _client(recorder).find_branches("feature/x", namespace="krci")
+
+    request = recorder.requests[0]
+    assert request.url.params["name"] == "feature/x"
+    assert request.url.params["namespace"] == "krci"
+    assert request.headers["Authorization"] == "Bearer tok"
+    assert page.projects == ["app-a", "app-b"]
+    built, unbuilt = page.items
+    assert built.name == "feature/x"
+    assert built.lastBuildRun is not None
+    assert built.lastBuildRun.name == "b-1"
+    assert built.lastBuildRun.status == PortalRunStatus.SUCCEEDED
+    assert unbuilt.lastBuildRun is None
+    assert page.nextCursor is None
+
+
+def test_the_items_of_a_page_are_addressed_by_their_project() -> None:
+    items = [
+        {**_branch("feature/x", project="app-a"), "lastBuildRun": None},
+        {**_branch("feature/x", project="app-b"), "lastBuildRun": None},
+    ]
+    recorder = Recorder({("GET", "/rest/v1/branches"): [(200, _found(*items))]})
+
+    page = _client(recorder).find_branches("feature/x", namespace="krci")
+
+    assert list(page.by_project) == ["app-a", "app-b"]
+    assert page.by_project["app-b"].project == "app-b"
+
+
+def test_find_branches_without_a_right_of_the_caller_carries_the_status_and_reason() -> None:
+    envelope = {
+        "error": {
+            "code": "FORBIDDEN",
+            "reason": "permission_denied",
+            "message": "No permission to list Branches in namespace krci",
+        }
+    }
+    recorder = Recorder({("GET", "/rest/v1/branches"): [(403, envelope)]})
+
+    with pytest.raises(PortalError) as raised:
+        _client(recorder).find_branches("feature/x", namespace="krci")
+
+    assert raised.value.status == 403
+    assert raised.value.reason == "permission_denied"
+
+
+def test_a_run_of_the_list_equals_the_basic_read_only_when_every_field_is_equal() -> None:
+    """The model declares the fields the suite reads; the comparison covers every field
+    the Portal sent."""
+    basic = {**_run("b-1", status="Failed"), "commitSha": "a" * 40, "message": "failed"}
+    listed = {**_branch("feature/x"), "lastBuildRun": basic}
+    other = {**_branch("feature/x"), "lastBuildRun": {**basic, "commitSha": "b" * 40}}
+    recorder = Recorder(
+        {
+            ("GET", "/rest/v1/branches"): [(200, _found(listed)), (200, _found(other))],
+            ("GET", "/rest/v1/pipelineruns/b-1"): [(200, basic)],
+        }
+    )
+    client = _client(recorder)
+    read = client.get_pipeline_run("b-1", namespace="krci")
+
+    assert client.find_branches("feature/x", namespace="krci").items[0].lastBuildRun == read
+    assert client.find_branches("feature/x", namespace="krci").items[0].lastBuildRun != read
+
+
 def test_start_build_posts_to_the_branch_builds_route_and_returns_the_new_run() -> None:
     path = "/rest/v1/projects/app/branches/feature/x/builds"
     recorder = Recorder({("POST", path): [(201, {"kind": "created", "pipelineRun": _run("b-1")})]})
@@ -177,10 +253,10 @@ def test_a_start_answer_that_is_not_json_is_a_portal_error() -> None:
         client.rerun("b-1", namespace="krci")
 
 
-def test_the_required_contract_serves_the_basic_view_of_the_run_read() -> None:
-    """The `view` query of the run read is rejected by the contract before it."""
-    assert contract_supports("4.8.0", REQUIRED_CONTRACT)
-    assert not contract_supports("4.7.0", REQUIRED_CONTRACT)
+def test_the_required_contract_serves_the_branch_find_route_and_the_basic_run_view() -> None:
+    """The `view` query of the run read comes with 4.8.0, the Branch find route with 4.9.0."""
+    assert contract_supports("4.9.0", REQUIRED_CONTRACT)
+    assert not contract_supports("4.8.0", REQUIRED_CONTRACT)
 
 
 def test_a_refused_rerun_carries_the_reason_tag_and_the_run_it_names() -> None:

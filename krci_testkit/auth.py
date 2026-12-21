@@ -34,6 +34,16 @@ def portal_project(cfg: KrciConfig) -> str:
     return cfg.portal_project
 
 
+def portal_second_project(cfg: KrciConfig) -> str:
+    if not cfg.portal_second_project:
+        raise ValueError(
+            "KRCI_PORTAL_SECOND_PROJECT is required to run Portal API tests that need two Projects"
+        )
+    if cfg.portal_second_project == cfg.portal_project:
+        raise ValueError("KRCI_PORTAL_SECOND_PROJECT must differ from KRCI_PORTAL_PROJECT")
+    return cfg.portal_second_project
+
+
 def portal_token_identity(
     cfg: KrciConfig,
     api_server: str,

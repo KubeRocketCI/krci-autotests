@@ -19,7 +19,7 @@ from krci_testkit.platform import PortalRunStatus
 log = logging.getLogger(__name__)
 
 # Lowest contract version that serves every route this client calls.
-REQUIRED_CONTRACT = "4.8.0"
+REQUIRED_CONTRACT = "4.9.0"
 
 
 def contract_supports(version: str, required: str) -> bool:
@@ -108,10 +108,10 @@ class PortalBranch(BaseModel):
 
 class PortalPipelineRun(BaseModel):
     """The PipelineRun fields the suite reads; the start routes and the basic read answer
-    them and more. Unknown fields are ignored: the contract adds response fields in minor
-    versions."""
+    them and more. Unknown fields are kept: two runs are equal only when every field the
+    Portal sent is equal."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="allow")
 
     name: str
     namespace: str
@@ -120,6 +120,29 @@ class PortalPipelineRun(BaseModel):
     type: str | None
     status: PortalRunStatus
     rerunOf: str | None
+
+
+class PortalBranchWithRun(PortalBranch):
+    """An item of the Branch find route. `lastBuildRun` is null for a Branch with no Build run."""
+
+    lastBuildRun: PortalPipelineRun | None
+
+
+class PortalBranchPage(BaseModel):
+    """One page of the Branch find route, sorted by Project name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    items: list[PortalBranchWithRun]
+    nextCursor: str | None
+
+    @property
+    def projects(self) -> list[str]:
+        return [item.project for item in self.items]
+
+    @property
+    def by_project(self) -> dict[str, PortalBranchWithRun]:
+        return {item.project: item for item in self.items}
 
 
 def _created_run(resp: httpx.Response) -> PortalPipelineRun:
@@ -192,6 +215,13 @@ class PortalClient:
         )
         _raise_for_error(resp)
         return PortalBranch.model_validate(resp.json())
+
+    def find_branches(self, name: str, *, namespace: str) -> PortalBranchPage:
+        """The Branches of every Project of the namespace with this Git branch name,
+        sorted by Project name. One page: `nextCursor` is set when more follow."""
+        resp = self._http.get("/branches", params={"name": name, "namespace": namespace})
+        _raise_for_error(resp)
+        return PortalBranchPage.model_validate(resp.json())
 
     def start_build(
         self,
