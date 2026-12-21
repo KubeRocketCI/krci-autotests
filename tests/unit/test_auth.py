@@ -9,7 +9,13 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from krci_testkit.auth import portal_project, portal_token, portal_token_identity, portal_url
+from krci_testkit.auth import (
+    portal_project,
+    portal_second_project,
+    portal_token,
+    portal_token_identity,
+    portal_url,
+)
 from krci_testkit.config import KrciConfig
 
 _API = "https://api.test:6443"
@@ -72,6 +78,34 @@ def test_missing_portal_project_is_reported_by_its_env_var_name() -> None:
 def test_the_portal_project_is_read_from_config() -> None:
     cfg = KrciConfig(portal_project="app", git_server="gitlab", git_group="grp", namespace="krci")
     assert portal_project(cfg) == "app"
+
+
+def test_missing_portal_second_project_is_reported_by_its_env_var_name() -> None:
+    cfg = KrciConfig(
+        portal_second_project=None, git_server="gitlab", git_group="grp", namespace="krci"
+    )
+    with pytest.raises(ValueError, match="KRCI_PORTAL_SECOND_PROJECT"):
+        portal_second_project(cfg)
+
+
+def test_a_portal_second_project_equal_to_the_first_is_refused() -> None:
+    """Two creates of one Git branch name on one Project end in 409 `branch_exists`."""
+    cfg = KrciConfig(
+        portal_project="app",
+        portal_second_project="app",
+        git_server="gitlab",
+        git_group="grp",
+        namespace="krci",
+    )
+    with pytest.raises(ValueError, match="KRCI_PORTAL_SECOND_PROJECT.*KRCI_PORTAL_PROJECT"):
+        portal_second_project(cfg)
+
+
+def test_the_portal_second_project_is_read_from_config() -> None:
+    cfg = KrciConfig(
+        portal_second_project="app-b", git_server="gitlab", git_group="grp", namespace="krci"
+    )
+    assert portal_second_project(cfg) == "app-b"
 
 
 def test_the_token_is_sent_as_a_bearer_credential() -> None:

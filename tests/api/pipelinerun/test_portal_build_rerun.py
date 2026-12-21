@@ -13,7 +13,7 @@ from tests.utils.portal_utils import PortalBranches, PortalRuns
 def test_portal_build_rerun(
     portal_branches: PortalBranches,
     portal_runs: PortalRuns,
-    rerun_project: str,
+    build_project: str,
     rerun_branch: BranchTestData,
     rerun_param_change: ParamChange,
 ):
@@ -38,10 +38,10 @@ def test_portal_build_rerun(
     branch in the repository.
     """
     branch = rerun_branch.branch_name
-    portal_branches.create(rerun_project, branch)
-    portal_branches.wait_available(rerun_project, branch)
+    portal_branches.create(build_project, branch)
+    portal_branches.wait_available(build_project, branch)
 
-    source = portal_runs.start_build(rerun_project, branch)
+    source = portal_runs.start_build(build_project, branch)
     source_params = portal_runs.params_of(source.name)
     portal_runs.wait_ended(source.name)
 

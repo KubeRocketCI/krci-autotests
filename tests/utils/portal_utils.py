@@ -12,7 +12,13 @@ from krci_testkit import labels
 from krci_testkit.clusters import Cluster
 from krci_testkit.errors import NotFound, Unavailable
 from krci_testkit.models import CodebaseBranch, PipelineRun, name_of
-from krci_testkit.portal import PortalBranch, PortalClient, PortalError, PortalPipelineRun
+from krci_testkit.portal import (
+    PortalBranch,
+    PortalBranchPage,
+    PortalClient,
+    PortalError,
+    PortalPipelineRun,
+)
 from krci_testkit.waits import Timeouts, wait_for, wait_gone
 
 log = logging.getLogger(__name__)
@@ -36,6 +42,9 @@ class PortalBranches:
             describe=f"branch {name} of project {project} available in the portal",
             not_found="fail",
         )
+
+    def find(self, name: str) -> PortalBranchPage:
+        return self.portal.find_branches(name, namespace=self.cluster.namespace)
 
     def branch_resources(self, project: str, name: str) -> list[CodebaseBranch]:
         """Every CodebaseBranch of the Project with this Git branch name."""

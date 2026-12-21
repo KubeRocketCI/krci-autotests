@@ -24,6 +24,7 @@ class KrciConfig(BaseSettings):
     portal_token: SecretStr | None = None  # ServiceAccount token (the only auth strategy)
     # Existing Project the Portal scenarios that start runs create their Branch on.
     portal_project: str | None = None
+    portal_second_project: str | None = None
     git_group: str  # VCS group/org path prefix for created repos
     # GitServer CR name to test — REQUIRED (explicit provider selection: on
     # multi-provider clusters an implicit "first connected" pick would silently

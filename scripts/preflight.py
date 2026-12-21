@@ -128,6 +128,27 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             failures.append(f"portal project check failed: {exc}")
 
+    if not cfg.portal_second_project:
+        print(
+            "SKIP portal second project: KRCI_PORTAL_SECOND_PROJECT unset "
+            "(Portal scenarios that need two Projects cannot run)"
+        )
+    elif cfg.portal_second_project == cfg.portal_project:
+        failures.append(
+            "portal second project: KRCI_PORTAL_SECOND_PROJECT equals KRCI_PORTAL_PROJECT"
+        )
+    else:
+        try:
+            if reconciled(cluster.get(Codebase, cfg.portal_second_project)):
+                print(f"OK   portal second project: {cfg.portal_second_project} is available")
+            else:
+                failures.append(
+                    f"portal second project: Codebase '{cfg.portal_second_project}' "
+                    "is not available"
+                )
+        except Exception as exc:  # noqa: BLE001
+            failures.append(f"portal second project check failed: {exc}")
+
     for failure in failures:
         print(f"FAIL {failure}")
     print("preflight:", "FAILED" if failures else "OK")
