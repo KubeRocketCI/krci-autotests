@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable, Iterator
+from functools import partial
 
 import pytest
 from dotenv import load_dotenv
@@ -133,7 +134,7 @@ def vcs(
     the host cannot be reached from where the suite runs."""
     return vcs_client(
         git_server,
-        git_credentials(cluster, git_server),
+        partial(git_credentials, cluster, git_server),
         api_url=cfg.git_api_url,
         verify=cfg.httpx_verify,
         merge_timeout=timeouts.change_merge,

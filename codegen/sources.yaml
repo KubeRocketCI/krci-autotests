@@ -15,7 +15,8 @@ schemas:
   - kind: GitServer
     module: gitserver
     type: crd
-    url: https://raw.githubusercontent.com/epam/edp-codebase-operator/v2.35.0/deploy-templates/crds/v2.edp.epam.com_gitservers.yaml
+    # Commit pin: no published tag carries spec.secretRef.
+    url: https://raw.githubusercontent.com/epam/edp-codebase-operator/29f37725316a9d8adb0d673fd4ab18f09e834745/deploy-templates/crds/v2.edp.epam.com_gitservers.yaml
     api_version: v2.edp.epam.com/v1
   - kind: PipelineRun
     module: pipelinerun

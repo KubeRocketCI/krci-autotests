@@ -103,6 +103,18 @@ named repo, so `mygroup` produces `gitUrlPath: /mygroup/at-helm-a1b2c3`.
 Nested groups (`mygroup/subgroup`) work on GitLab, whose API addresses a project by its full
 URL-encoded path. GitHub and Bitbucket address repos as `<owner>/<repo>` and take one segment.
 
+### Git credentials
+
+The suite reads the Git credentials from the Secret the `GitServer` names, on each REST request
+to the Git provider (HTTPS; Gerrit: the `KRCI_GIT_API_URL` scheme, in-cluster default HTTP).
+
+| `GitServer` field  | Secret keys the suite needs                                   |
+|--------------------|---------------------------------------------------------------|
+| `secretRef`        | `username`, `token`                                           |
+| `nameSshKeySecret` | `token` (Gerrit: `user`, `password` in `gerrit-ciuser-password`) |
+
+With a GitHub App installation token, `KRCI_GIT_GROUP` is an organization.
+
 ### Portal token
 
 Any ServiceAccount token the portal accepts, e.g.

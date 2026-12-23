@@ -34,8 +34,11 @@ from krci_testkit.clients.protocol import (
     DEFAULT_REQUEST_TIMEOUT,
     Change,
     CommitStatus,
+    Credential,
+    HeaderAuth,
     MergeStrategy,
     UnsupportedMergeStrategy,
+    current,
     http_client,
     normalize_ci_state,
     path_segment,
@@ -90,14 +93,18 @@ def in_cluster_api_url(host: str) -> str:
     return f"http://{host}:8080"
 
 
+def _basic(user: str, password: str) -> str:
+    return f"Basic {base64.b64encode(f'{user}:{password}'.encode()).decode()}"
+
+
 class GerritClient:
     merge_strategies = frozenset({MergeStrategy.MERGE})
 
     def __init__(
         self,
         base_url: str,
-        user: str,
-        password: str,
+        user: Credential,
+        password: Credential,
         *,
         verify: bool | str = True,
         merge_timeout: float = DEFAULT_MERGE_TIMEOUT,
@@ -106,10 +113,10 @@ class GerritClient:
         transport: httpx.BaseTransport | None = None,
     ):
         self._web_url = base_url.rstrip("/")
-        basic = base64.b64encode(f"{user}:{password}".encode()).decode()
         self._http = http_client(
             f"{self._web_url}/a",
-            {"Authorization": f"Basic {basic}"},
+            {},
+            auth=HeaderAuth("Authorization", lambda: _basic(current(user), current(password))),
             verify=verify,
             transport=transport,
             request_timeout=request_timeout,

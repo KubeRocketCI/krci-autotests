@@ -307,7 +307,7 @@ def test_vcs_client_builds_github_from_gitserver():
             },
         }
     )
-    assert isinstance(vcs_client(gs, {"token": "tok"}), GitHubClient)
+    assert isinstance(vcs_client(gs, lambda: {"token": "tok"}), GitHubClient)
 
 
 def test_comment_change_posts_issue_comment():

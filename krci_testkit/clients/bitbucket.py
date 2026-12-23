@@ -18,9 +18,12 @@ from krci_testkit.clients.protocol import (
     DEFAULT_REQUEST_TIMEOUT,
     Change,
     CommitStatus,
+    Credential,
+    HeaderAuth,
     MergeStrategy,
     Request,
     UnsupportedMergeStrategy,
+    current,
     http_client,
     normalize_ci_state,
     paginate,
@@ -72,7 +75,7 @@ class BitbucketClient:
     def __init__(
         self,
         base_url: str,
-        token: str,
+        token: Credential,
         *,
         verify: bool | str = True,
         merge_timeout: float = DEFAULT_MERGE_TIMEOUT,
@@ -82,7 +85,8 @@ class BitbucketClient:
     ):
         self._http = http_client(
             base_url,
-            {"Authorization": f"Basic {token}"},
+            {},
+            auth=HeaderAuth("Authorization", lambda: f"Basic {current(token)}"),
             verify=verify,
             transport=transport,
             request_timeout=request_timeout,

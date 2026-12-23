@@ -91,7 +91,7 @@ def test_delete_repo_tolerates_missing_project():
 
 
 def test_vcs_client_dispatches_to_the_providers_client():
-    assert isinstance(vcs_client(_gitserver(), {"token": "tok"}), GitLabClient)
+    assert isinstance(vcs_client(_gitserver(), lambda: {"token": "tok"}), GitLabClient)
 
 
 def test_vcs_client_rejects_a_provider_that_has_no_client(monkeypatch: pytest.MonkeyPatch):
@@ -101,7 +101,7 @@ def test_vcs_client_rejects_a_provider_that_has_no_client(monkeypatch: pytest.Mo
     providers ARE available, or the reader cannot tell a typo from a gap."""
     monkeypatch.delitem(clients._BUILDERS, GitProvider.gitlab)
     with pytest.raises(UnsupportedProvider) as err:
-        vcs_client(_gitserver(), {"token": "tok"})
+        vcs_client(_gitserver(), lambda: {"token": "tok"})
     message = str(err.value)
     assert "gitlab" in message  # the provider that was asked for
     assert "github" in message  # and the ones that would have worked
@@ -111,7 +111,7 @@ def test_vcs_client_names_the_secret_when_the_token_key_is_missing():
     """A bare KeyError('token') says nothing about which secret is misconfigured;
     the message must name it and the keys it does hold — never their values."""
     with pytest.raises(ValueError, match="ci-creds") as err:
-        vcs_client(_gitserver(), {"id_rsa": "-----BEGIN KEY-----", "username": "git"})
+        vcs_client(_gitserver(), lambda: {"id_rsa": "-----BEGIN KEY-----", "username": "git"})
     message = str(err.value)
     assert "id_rsa" in message  # keys are listed
     assert "username" in message

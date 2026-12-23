@@ -1,8 +1,10 @@
 """Provider clients. Provider selection happens HERE (dict dispatch) — never in tests
 or tests/utils (CLAUDE.md bans `if provider ==` outside this boundary)."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Protocol, TypedDict, Unpack
+
+import httpx
 
 from krci_testkit.clients.bitbucket import BitbucketClient
 from krci_testkit.clients.gerrit import GerritClient, in_cluster_api_url
@@ -18,6 +20,9 @@ from krci_testkit.clients.protocol import (
     VCSProvider,
 )
 from krci_testkit.models import GitProvider, GitServer, name_of
+
+# Maps a credential key to the function that reads its current value.
+type _CredentialReader = Callable[[str], Callable[[], str]]
 
 # Credential secrets a provider needs BEYOND the one its GitServer names. Gerrit's
 # nameSshKeySecret holds the SSH key the platform pushes with; the REST API needs
@@ -38,10 +43,16 @@ class MissingCredential(ValueError):
 def credential_secrets(git_server: GitServer) -> list[str]:
     """Every secret the provider's client needs, in read order (later wins).
 
+    The first is the one the GitServer names in secretRef or nameSshKeySecret.
     Returned rather than read here so this package keeps knowing WHICH secrets a
     provider needs without also depending on how the cluster is read."""
-    provider = git_server.spec.gitProvider
-    return [git_server.spec.nameSshKeySecret, *_EXTRA_CREDENTIAL_SECRETS.get(provider, ())]
+    spec = git_server.spec
+    named = spec.secretRef.name if spec.secretRef else spec.nameSshKeySecret
+    if named is None:
+        raise MissingCredential(
+            f"GitServer/{name_of(git_server)} names neither secretRef nor nameSshKeySecret"
+        )
+    return [named, *_EXTRA_CREDENTIAL_SECRETS.get(spec.gitProvider, ())]
 
 
 class ClientBuilder(Protocol):
@@ -59,12 +70,13 @@ class ClientBuilder(Protocol):
         self,
         host: str,
         api_url: str | None,
-        credentials: Mapping[str, str],
+        credential: _CredentialReader,
         *,
         verify: bool | str,
         merge_timeout: float,
         poll_interval: float,
         request_timeout: float,
+        transport: httpx.BaseTransport | None,
     ) -> VCSProvider: ...
 
 
@@ -76,52 +88,40 @@ class _BuilderKwargs(TypedDict):
     merge_timeout: float
     poll_interval: float
     request_timeout: float
-
-
-def _credential(credentials: Mapping[str, str], key: str) -> str:
-    try:
-        return credentials[key]
-    except KeyError as exc:
-        # Names the key and the ones that ARE present (never their values) — a bare
-        # KeyError('token') says nothing about which secret is wrong.
-        raise MissingCredential(
-            f"no '{key}' key in the provider's credentials; they carry: {sorted(credentials)}"
-        ) from exc
+    transport: httpx.BaseTransport | None
 
 
 def _gitlab(
-    host: str, api_url: str | None, credentials: Mapping[str, str], **kw: Unpack[_BuilderKwargs]
+    host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
-    return GitLabClient(api_url or f"https://{host}", _credential(credentials, "token"), **kw)
+    return GitLabClient(api_url or f"https://{host}", credential("token"), **kw)
 
 
 def _github(
-    host: str, api_url: str | None, credentials: Mapping[str, str], **kw: Unpack[_BuilderKwargs]
+    host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
     base = "https://api.github.com" if host == "github.com" else f"https://{host}/api/v3"
-    return GitHubClient(api_url or base, _credential(credentials, "token"), **kw)
+    return GitHubClient(api_url or base, credential("token"), **kw)
 
 
 def _bitbucket(
-    host: str, api_url: str | None, credentials: Mapping[str, str], **kw: Unpack[_BuilderKwargs]
+    host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
     # host unused by design: Bitbucket Cloud has one fixed API endpoint
     # regardless of the GitServer's gitHost (Server/DC is out of scope).
-    return BitbucketClient(
-        api_url or "https://api.bitbucket.org/2.0", _credential(credentials, "token"), **kw
-    )
+    return BitbucketClient(api_url or "https://api.bitbucket.org/2.0", credential("token"), **kw)
 
 
 def _gerrit(
-    host: str, api_url: str | None, credentials: Mapping[str, str], **kw: Unpack[_BuilderKwargs]
+    host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
     # The default is the in-cluster service address, the only endpoint derivable
     # from the GitServer: gitHost is a Kubernetes service name that resolves
     # nowhere else. A run from outside the cluster supplies api_url.
     return GerritClient(
         api_url or in_cluster_api_url(host),
-        _credential(credentials, "user"),
-        _credential(credentials, "password"),
+        credential("user"),
+        credential("password"),
         **kw,
     )
 
@@ -138,14 +138,21 @@ _BUILDERS: dict[GitProvider, ClientBuilder] = {
 
 def vcs_client(
     git_server: GitServer,
-    credentials: Mapping[str, str],
+    read_credentials: Callable[[], Mapping[str, str]],
     *,
     api_url: str | None = None,
     verify: bool | str = True,
     merge_timeout: float = DEFAULT_MERGE_TIMEOUT,
     poll_interval: float = DEFAULT_POLL_INTERVAL,
     request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
+    transport: httpx.BaseTransport | None = None,
 ) -> VCSProvider:
+    """The provider client of a GitServer. REST calls use HTTPS; Gerrit uses HTTP
+    unless api_url is HTTPS.
+
+    read_credentials returns the current data of the GitServer's secrets; the client
+    calls it on each request. A missing key raises here, before the first request. A
+    GitServer with secretRef needs `username` and `token` in that secret."""
     spec = git_server.spec
     available = sorted(p.value for p in _BUILDERS)
     git_provider = spec.gitProvider
@@ -157,22 +164,37 @@ def vcs_client(
         ) from exc
     port = int(spec.httpsPort or 443)
     host = spec.gitHost if port == 443 else f"{spec.gitHost}:{port}"
-    try:
-        return builder(
-            host,
-            api_url,
-            credentials,
-            verify=verify,
-            merge_timeout=merge_timeout,
-            poll_interval=poll_interval,
-            request_timeout=request_timeout,
-        )
-    except MissingCredential as exc:
-        # The builder knows which key it wanted; only here is it known which
-        # secrets were read, which is what the reader has to go and fix.
-        raise MissingCredential(
-            f"{exc} (GitServer/{name_of(git_server)} reads {credential_secrets(git_server)})"
-        ) from exc
+    secrets = credential_secrets(git_server)
+
+    def credential(key: str) -> Callable[[], str]:
+        def read() -> str:
+            credentials = read_credentials()
+            try:
+                return credentials[key]
+            except KeyError as exc:
+                # The message carries key names and secret names, never values.
+                raise MissingCredential(
+                    f"no '{key}' key in the provider's credentials; they carry: "
+                    f"{sorted(credentials)} (GitServer/{name_of(git_server)} reads {secrets})"
+                ) from exc
+
+        read()
+        return read
+
+    if spec.secretRef:
+        # The secretRef Secret contract; REST calls send the token alone.
+        for required in ("username", "token"):
+            credential(required)
+    return builder(
+        host,
+        api_url,
+        credential,
+        verify=verify,
+        merge_timeout=merge_timeout,
+        poll_interval=poll_interval,
+        request_timeout=request_timeout,
+        transport=transport,
+    )
 
 
 __all__ = [
