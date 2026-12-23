@@ -7,7 +7,7 @@ may depend on a concrete provider class.
 """
 
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
@@ -55,10 +55,32 @@ def path_segment(value: str) -> str:
     return quote(value, safe="")
 
 
+# A credential value, or the read that returns its current value. A read is called on
+# each request: a GitHub App installation token lives one hour.
+type Credential = str | Callable[[], str]
+
+
+def current(credential: Credential) -> str:
+    return credential() if callable(credential) else credential
+
+
+class HeaderAuth(httpx.Auth):
+    """Sets the credential header of each request from `value()`."""
+
+    def __init__(self, header: str, value: Callable[[], str]):
+        self._header = header
+        self._value = value
+
+    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response]:
+        request.headers[self._header] = self._value()
+        yield request
+
+
 def http_client(
     base_url: str,
     headers: dict[str, str],
     *,
+    auth: httpx.Auth | None = None,
     verify: bool | str,
     transport: httpx.BaseTransport | None,
     request_timeout: float,
@@ -72,6 +94,7 @@ def http_client(
     return httpx.Client(
         base_url=base_url,
         headers=headers,
+        auth=auth,
         verify=verify,
         timeout=request_timeout,
         transport=transport,

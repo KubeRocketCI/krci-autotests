@@ -293,7 +293,9 @@ def test_gerrit_reads_the_http_password_beside_its_ssh_key():
 
 
 def test_vcs_client_builds_gerrit_from_the_merged_credentials():
-    client = vcs_client(_gitserver(), {"id_rsa": "-----", "user": "edp-ci", "password": "pw"})
+    client = vcs_client(
+        _gitserver(), lambda: {"id_rsa": "-----", "user": "edp-ci", "password": "pw"}
+    )
     assert isinstance(client, GerritClient)
 
 
@@ -301,7 +303,7 @@ def test_vcs_client_names_the_secrets_it_read_when_a_key_is_missing():
     """A bare KeyError says nothing about which secret to go and fix; the message
     has to name the key AND the secrets that were read — never their values."""
     with pytest.raises(MissingCredential) as err:
-        vcs_client(_gitserver(), {"id_rsa": "-----BEGIN KEY-----"})
+        vcs_client(_gitserver(), lambda: {"id_rsa": "-----BEGIN KEY-----"})
     message = str(err.value)
     assert "'user'" in message
     assert "gerrit-ciuser-password" in message
@@ -313,12 +315,11 @@ def test_gerrit_defaults_to_the_in_cluster_endpoint_and_honours_an_override():
     derived endpoint only works from inside the cluster; a run from outside says
     where the API answers."""
     creds = {"user": "edp-ci", "password": "pw"}
-    # The resolved endpoint is read off the client itself: vcs_client takes no
-    # transport, so there is no request to observe it through, and getting this
-    # wrong is silent until a live run cannot reach the server at all.
-    default = vcs_client(_gitserver(), creds)
+    # The resolved endpoint is read off the client itself: getting it wrong is
+    # silent until a live run cannot reach the server at all.
+    default = vcs_client(_gitserver(), lambda: creds)
     assert str(default._http.base_url) == "http://gerrit.krci:8080/a/"  # pyright: ignore[reportAttributeAccessIssue]
-    override = vcs_client(_gitserver(), creds, api_url=BASE)
+    override = vcs_client(_gitserver(), lambda: creds, api_url=BASE)
     assert str(override._http.base_url) == "https://gerrit.example.test/a/"  # pyright: ignore[reportAttributeAccessIssue]
 
 

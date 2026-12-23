@@ -16,9 +16,12 @@ from krci_testkit.clients.protocol import (
     DEFAULT_REQUEST_TIMEOUT,
     Change,
     CommitStatus,
+    Credential,
+    HeaderAuth,
     MergeStrategy,
     Request,
     UnsupportedMergeStrategy,
+    current,
     http_client,
     normalize_ci_state,
     paginate,
@@ -66,7 +69,7 @@ class GitHubClient:
     def __init__(
         self,
         base_url: str,
-        token: str,
+        token: Credential,
         *,
         verify: bool | str = True,
         merge_timeout: float = DEFAULT_MERGE_TIMEOUT,
@@ -76,7 +79,8 @@ class GitHubClient:
     ):
         self._http = http_client(
             base_url,
-            {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+            {"Accept": "application/vnd.github+json"},
+            auth=HeaderAuth("Authorization", lambda: f"Bearer {current(token)}"),
             verify=verify,
             transport=transport,
             request_timeout=request_timeout,
@@ -85,7 +89,13 @@ class GitHubClient:
         self._poll_interval = poll_interval
 
     def ping(self) -> str:
+        """The login of a user token, or the repository count of a GitHub App
+        installation token, which GitHub refuses on /user with 403."""
         resp = self._http.get("/user")
+        if resp.status_code == httpx.codes.FORBIDDEN:
+            installation = self._http.get("/installation/repositories", params={"per_page": 1})
+            if installation.is_success:
+                return f"app installation, {installation.json()['total_count']} repositories"
         resp.raise_for_status()
         return resp.json()["login"]
 

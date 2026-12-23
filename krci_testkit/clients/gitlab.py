@@ -16,9 +16,12 @@ from krci_testkit.clients.protocol import (
     DEFAULT_REQUEST_TIMEOUT,
     Change,
     CommitStatus,
+    Credential,
+    HeaderAuth,
     MergeStrategy,
     Request,
     UnsupportedMergeStrategy,
+    current,
     http_client,
     normalize_ci_state,
     paginate,
@@ -66,7 +69,7 @@ class GitLabClient:
     def __init__(
         self,
         base_url: str,
-        token: str,
+        token: Credential,
         *,
         verify: bool | str = True,
         merge_timeout: float = DEFAULT_MERGE_TIMEOUT,
@@ -76,7 +79,8 @@ class GitLabClient:
     ):
         self._http = http_client(
             f"{base_url}/api/v4",
-            {"PRIVATE-TOKEN": token},
+            {},
+            auth=HeaderAuth("PRIVATE-TOKEN", lambda: current(token)),
             verify=verify,
             transport=transport,
             request_timeout=request_timeout,

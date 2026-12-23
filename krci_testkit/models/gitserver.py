@@ -6,7 +6,7 @@ from __future__ import annotations
 from enum import Enum, StrEnum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, constr
 
 
 class GitProvider(StrEnum):
@@ -16,26 +16,38 @@ class GitProvider(StrEnum):
     bitbucket = 'bitbucket'
 
 
+class SecretRef(BaseModel):
+    name: constr(min_length=1) = Field(..., description='Name of the Secret.')
+
+
 class Spec(BaseModel):
     gitHost: str
     gitProvider: GitProvider = Field(
         default=GitProvider.github,
-        description='GitProvider is a git provider type. It can be gerrit, github or gitlab. Default value is gerrit.',
+        description='GitProvider is a git provider type. It can be gerrit, gitlab, github or bitbucket. Default value is github.',
     )
     gitUser: str = Field(
-        default='git', description='GitUser is a user name for git server.'
+        default='git',
+        description='GitUser is a user name for git server.\nNot used with secretRef.',
     )
     httpsPort: int
-    nameSshKeySecret: str = Field(
-        ...,
-        description="NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.\nRequired keys:\n  - token: Git provider access token (required)\nOptional keys:\n  - id_rsa: SSH private key for Git operations over SSH\n  - secretString: Webhook secret for validating webhook requests\n  - username: Git username to override the default GitUser\nFor Gerrit provider, only id_rsa key is required and used.\nWhen id_rsa is present the operator connects over SSH and verifies the server's\nhost key against the operator's ssh-known-hosts ConfigMap; hosts other than\ngithub.com, gitlab.com and bitbucket.org must be added there first.",
+    nameSshKeySecret: constr(min_length=1) | None = Field(
+        default=None,
+        description="NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.\nGit operations use SSH only, with the user from gitUser.\nNot supported with gitProvider github: use secretRef.\nExactly one of secretRef and nameSshKeySecret must be set.\nRequired keys:\n  - token: Git provider access token, used as the API token\n  - id_rsa: SSH private key for Git operations\n  - secretString: Webhook secret for validating webhook requests\nFor Gerrit provider, only id_rsa key is required and used.\nThe operator verifies the server's host key against its ssh-known-hosts ConfigMap;\nhosts other than github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.",
         examples=['my-git-credentials'],
+    )
+    secretRef: SecretRef | None = Field(
+        default=None,
+        description='SecretRef references the GitServer secret in the namespace of the GitServer.\nGit operations use HTTPS only; the id_rsa key is ignored.\nNot supported with gitProvider gerrit: use nameSshKeySecret.\nExactly one of secretRef and nameSshKeySecret must be set.\nRequired keys:\n  - token: Git provider access token, used as the HTTPS Git password and the API token\n  - username: Git user for HTTPS\n  - secretString: Webhook secret for validating webhook requests',
     )
     skipWebhookSSLVerification: bool | None = Field(
         default=None,
         description='SkipWebhookSSLVerification is a flag to skip webhook tls verification.',
     )
-    sshPort: int
+    sshPort: int | None = Field(
+        default=None,
+        description='SshPort is the SSH port of the git server.\nNot used with secretRef.\nDefault with nameSshKeySecret for gitlab and bitbucket: 22.',
+    )
     tektonDisabled: bool | None = Field(
         default=None,
         description="TektonDisabled disables creation of Tekton EventListener and associated\nIngress/Route resources for this GitServer.\nUse this when the git provider's native CI (e.g. GitLab CI, GitHub Actions)\nis used instead of Tekton, or when webhook endpoints are managed externally.",

@@ -17,9 +17,13 @@ def connected_git_server(cluster: Cluster, name: str) -> GitServer:
     """The GitServer under test — the suite's ONE provider-selection point.
 
     name comes from KRCI_GIT_SERVER (required) and picks the GitServer by CR name.
-    Raises NotFound when the server exists but reports itself disconnected."""
+    Raises NotFound when the server exists but reports a status error (the message
+    carries it) or reports itself disconnected."""
     git_server = cluster.get(GitServer, name)
-    if not (git_server.status and git_server.status.connected):
+    status = git_server.status
+    if status and status.error:
+        raise NotFound(f"GitServer/{name} has a status error: {status.error}")
+    if not (status and status.connected):
         raise NotFound(f"GitServer/{name} exists but is not connected")
     return git_server
 
@@ -29,7 +33,8 @@ def git_credentials(cluster: Cluster, git_server: GitServer) -> dict[str, str]:
 
     WHICH secrets those are is the clients package's knowledge, because it owns
     provider dispatch; reading them is the cluster's. Most providers name their
-    only secret on the GitServer itself and this reads exactly that one."""
+    only secret on the GitServer itself and this reads exactly that one. Not
+    cached: each call reads the cluster."""
     credentials: dict[str, str] = {}
     for secret in credential_secrets(git_server):
         credentials |= cluster.get_secret(secret)

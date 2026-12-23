@@ -5,6 +5,7 @@ Run via `make preflight` locally and as the first step of any in-cluster runner.
 """
 
 import sys
+from functools import partial
 
 import httpx
 
@@ -36,11 +37,13 @@ def main() -> int:
             f"({git_server.spec.gitProvider.value}) connected [KRCI_GIT_SERVER]"
         )
         try:
-            credentials = git_credentials(cluster, git_server)
             client = vcs_client(
-                git_server, credentials, api_url=cfg.git_api_url, verify=cfg.httpx_verify
+                git_server,
+                partial(git_credentials, cluster, git_server),
+                api_url=cfg.git_api_url,
+                verify=cfg.httpx_verify,
             )
-            print(f"OK   vcs: API authenticated (version {client.ping()})")
+            print(f"OK   vcs: API authenticated ({client.ping()})")
         except Exception as exc:  # noqa: BLE001
             failures.append(f"vcs API check failed: {exc}")
     except NotFound as exc:

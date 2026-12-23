@@ -11,6 +11,7 @@ Run via `make bootstrap`, once per environment, before the first deploy run.
 
 import logging
 import sys
+from functools import partial
 
 from krci_testkit.clients import vcs_client
 from krci_testkit.clusters import Cluster
@@ -78,7 +79,7 @@ def _repo_exists(cfg: KrciConfig, cluster: Cluster, timeouts: Timeouts) -> bool:
     )
     client = vcs_client(
         git_server,
-        git_credentials(cluster, git_server),
+        partial(git_credentials, cluster, git_server),
         api_url=cfg.git_api_url,
         verify=cfg.httpx_verify,
     )

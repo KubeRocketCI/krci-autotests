@@ -248,7 +248,7 @@ def test_vcs_client_builds_bitbucket_from_gitserver():
             },
         }
     )
-    assert isinstance(vcs_client(gs, {"token": "tok"}), BitbucketClient)
+    assert isinstance(vcs_client(gs, lambda: {"token": "tok"}), BitbucketClient)
 
 
 def test_comment_change_posts_pr_comment():
