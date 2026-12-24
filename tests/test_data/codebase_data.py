@@ -18,12 +18,12 @@ tag and the stack's slug — f"{scenario}-{stack.slug}", never the slug alone, o
 two parametrized scenarios collide on one name.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from krci_testkit import labels
 from krci_testkit.clients.protocol import MergeStrategy
 from krci_testkit.models import CodebaseStrategy
-from krci_testkit.naming import unique_name
+from krci_testkit.naming import repo_path, unique_name
 from krci_testkit.platform import VersioningType
 from tests.test_data.stacks import CodebaseType, Stack
 
@@ -60,6 +60,7 @@ class CodebaseTestData:
     git_url_path: str | None = None  # None -> derived as /{git_group}/{name}
     repository_url: str | None = None  # clone strategy: the source repo to clone
     versioning_start_from: str | None = None  # derived from versioning_type
+    keep_repository: bool = False  # True: teardown leaves the repository
     build_timeout_factor: float = 1.0
     labels: dict[str, str] = field(default_factory=lambda: {labels.CREATED_BY: "krci-autotests"})
 
@@ -163,6 +164,14 @@ def cloned_codebase(
         versioning=versioning,
         repository_url=repository_url or stack.template_repo_url,
     )
+
+
+def on_repository(data: CodebaseTestData, git_group: str, repo: str | None) -> CodebaseTestData:
+    """The codebase data over a repository the environment provides, or unchanged when
+    none is named. A provided repository outlives the test."""
+    if not repo:
+        return data
+    return replace(data, git_url_path=repo_path(git_group, repo), keep_repository=True)
 
 
 @dataclass(frozen=True)

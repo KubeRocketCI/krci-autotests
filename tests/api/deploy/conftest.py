@@ -3,17 +3,26 @@ ONE real build (go application — compiles and ships an image on arm64) shared
 READ-ONLY by the manual-deploy and promote tests; each test creates its own
 CDPipeline/Stage over it. AutoDeploy owns its codebase (its trigger IS the build)."""
 
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 
 import pytest
 
+from krci_testkit.auth import portal_project
 from krci_testkit.clients import VCSProvider
 from krci_testkit.clusters import Cluster
+from krci_testkit.config import KrciConfig
 from krci_testkit.models import Codebase, git_url_path_of
 from krci_testkit.platform import VersioningType
+from krci_testkit.portal import PortalClient
 from krci_testkit.waits import Timeouts
-from tests.test_data.codebase_data import CodebaseTestData, created_codebase, simple_change
+from tests.test_data.codebase_data import (
+    BranchTestData,
+    CodebaseTestData,
+    created_codebase,
+    feature_branch,
+    simple_change,
+)
 from tests.test_data.deploy_data import (
     CDPipelineTestData,
     journey_pipeline,
@@ -29,6 +38,7 @@ from tests.utils.deploy_utils import (
     wait_image_entry,
 )
 from tests.utils.pipelinerun_utils import PipelineRuns, submit_and_verify_change
+from tests.utils.portal_utils import PortalBranches, PortalRuns
 
 
 @dataclass(frozen=True)
@@ -102,3 +112,55 @@ def deploy_journey_setup(
         data=created_codebase(GO_GIN, "sgo", versioning=VersioningType.SEMVER),
         pipeline_factory=lambda app, branch: journey_pipeline(app, branch, prefix="sjr"),
     )
+
+
+@pytest.fixture
+def deploy_project(cfg: KrciConfig) -> str:
+    """The existing application Project named by KRCI_PORTAL_PROJECT."""
+    return portal_project(cfg)
+
+
+@pytest.fixture
+def deploy_project_codebase(cluster: Cluster, deploy_project: str) -> Codebase:
+    return cluster.get(Codebase, deploy_project)
+
+
+@pytest.fixture
+def deploy_branch(portal_branches: PortalBranches, deploy_project: str) -> Iterator[BranchTestData]:
+    branch = feature_branch("pdpl")
+    yield branch
+    portal_branches.delete(deploy_project, branch.branch_name)
+    portal_branches.wait_deleted(deploy_project, branch.branch_name)
+
+
+@pytest.fixture
+def deploy_runs(
+    portal: PortalClient,
+    cluster: Cluster,
+    timeouts: Timeouts,
+    deploy_branch: BranchTestData,
+) -> Iterator[PortalRuns]:
+    """Requesting the Branch makes teardown stop the runs before it deletes the Branch."""
+    runs = PortalRuns(portal, cluster, timeouts)
+    yield runs
+    runs.stop_in_progress()
+
+
+OwnedDeployPipeline = Callable[[CDPipelineTestData], None]
+
+
+@pytest.fixture
+def owned_deploy_pipeline(
+    cd_utils: CDPipelineUtils, deploy_branch: BranchTestData
+) -> Iterator[OwnedDeployPipeline]:
+    """Factory for CD pipelines over the Branch's stream, which exists only after the
+    test builds it. Requesting the Branch makes teardown delete them before the Branch."""
+    created: list[CDPipelineTestData] = []
+
+    def _create(data: CDPipelineTestData) -> None:
+        created.append(data)
+        cd_utils.create_cdpipeline(data)
+
+    yield _create
+    for data in created:
+        cd_utils.cleanup_cdpipeline(data)

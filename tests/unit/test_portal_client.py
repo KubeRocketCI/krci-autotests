@@ -443,3 +443,24 @@ def test_a_client_from_config_names_the_missing_portal_setting(
     )
     with pytest.raises(ValueError, match=f"{missing} is required to run UI and Portal API tests"):
         portal_client(cfg, request_timeout=5)
+
+
+def test_render_pipeline_run_asks_for_a_dry_run_and_returns_the_manifest() -> None:
+    path = "/rest/v1/pipelineruns"
+    answer = {"kind": "dryRun", "manifest": {"kind": "PipelineRun"}}
+    recorder = Recorder({("POST", path): [(201, answer)]})
+
+    manifest = _client(recorder).render_pipeline_run("build", namespace="krci", params={"A": "1"})
+
+    assert manifest == {"kind": "PipelineRun"}
+    assert json.loads(recorder.requests[0].content)["dryRun"] is True
+
+
+def test_a_refused_start_carries_the_reason() -> None:
+    refusal = {"error": {"reason": "invalid_input", "message": "no Project"}}
+    recorder = Recorder({("POST", "/rest/v1/pipelineruns"): [(400, refusal)]})
+
+    with pytest.raises(PortalError) as refused:
+        _client(recorder).render_pipeline_run("build", namespace="krci", params={})
+
+    assert refused.value.reason == "invalid_input"

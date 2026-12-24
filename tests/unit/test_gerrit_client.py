@@ -329,3 +329,24 @@ def test_basic_auth_header_is_sent_on_the_authenticated_prefix():
     _client(rec).ping()
     expected = base64.b64encode(b"edp-ci:pw").decode()
     assert rec.requests[0].headers["Authorization"] == f"Basic {expected}"
+
+
+@pytest.mark.parametrize(("status", "exists"), [(200, True), (404, False)])
+def test_tag_exists_reads_a_tag_whose_name_has_a_slash(status: int, exists: bool):
+    rec = GerritRecorder({("GET", "/a/projects/grp/app/tags/build/0.1.0"): [(status, {})]})
+
+    assert _client(rec).tag_exists("/grp/app", "build/0.1.0") is exists
+
+
+@pytest.mark.parametrize(
+    ("refs", "found"),
+    [
+        (["HEAD", "refs/meta/config", "refs/heads/main"], True),
+        (["HEAD", "refs/meta/config"], False),
+    ],
+)
+def test_has_commits_looks_for_a_branch_beside_the_config_refs(refs: list[str], found: bool):
+    branches = [{"ref": ref} for ref in refs]
+    rec = GerritRecorder({("GET", "/a/projects/grp/app/branches/"): [(200, branches)]})
+
+    assert _client(rec).has_commits("/grp/app") is found

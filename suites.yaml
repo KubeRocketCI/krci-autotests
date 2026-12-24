@@ -47,6 +47,7 @@ portal-api:
     - tests/api/branch/test_portal_branch_lifecycle.py
     - tests/api/pipelinerun/test_portal_build_rerun.py
     - tests/api/pipelinerun/test_portal_branch_find.py
+    - tests/api/pipelinerun/test_portal_start.py
 
 regression:
   description: Core regression - onboarding strategies, branch CRUD, CD flows.
@@ -64,6 +65,18 @@ regression:
     - "tests/api/codebase/test_codebase_lifecycle.py::test_codebase_create_lifecycle[helm-helm-pipeline-lib]"
     - "tests/api/codebase/test_codebase_lifecycle.py::test_codebase_create_lifecycle[go-go-gin-app]"
     - "tests/api/codebase/test_codebase_lifecycle.py::test_codebase_create_lifecycle[python-python-fastapi-app]"
+
+no-webhook:
+  description: Core paths that need no inbound webhook from the Git server - onboarding,
+    Portal starts and reruns, deploy of an existing Project (needs KRCI_PORTAL_URL,
+    KRCI_PORTAL_TOKEN and KRCI_PORTAL_PROJECT; KRCI_CREATE_REPO, KRCI_CLONE_REPO and
+    KRCI_IMPORT_REPO where the Git server cannot create repositories).
+  parallel: 0
+  tests:
+    - tests/api/codebase/test_onboarding.py
+    - tests/api/pipelinerun/test_portal_start.py
+    - tests/api/pipelinerun/test_portal_build_rerun.py
+    - tests/api/deploy/test_project_deploy.py
 
 journey:
   description: Full-chain provider certification.

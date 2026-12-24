@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 
 # Lowest contract version that serves every route this client calls.
 REQUIRED_CONTRACT = "4.9.0"
+# Lowest contract version whose start route fills the Git source.
+START_CONTRACT = "4.12.0"
 
 
 def contract_supports(version: str, required: str) -> bool:
@@ -238,6 +240,15 @@ class PortalClient:
             json=_run_body(namespace, params),
         )
         return _created_run(resp)
+
+    def render_pipeline_run(
+        self, pipeline: str, *, namespace: str, params: dict[str, str]
+    ) -> dict[str, Any]:
+        """The manifest the start route would create; nothing is created."""
+        body = {**_run_body(namespace, params), "pipeline": pipeline, "dryRun": True}
+        resp = self._http.post("/pipelineruns", json=body)
+        _raise_for_error(resp)
+        return _json_object(resp)["manifest"]
 
     def rerun(
         self, name: str, *, namespace: str, params: dict[str, str] | None = None
