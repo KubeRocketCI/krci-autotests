@@ -138,6 +138,18 @@ class GerritClient:
         resp.raise_for_status()
         return True
 
+    def has_commits(self, git_url_path: str) -> bool:
+        resp = self._http.get(f"/projects/{_project(git_url_path)}/branches/")
+        resp.raise_for_status()
+        return any(branch["ref"].startswith("refs/heads/") for branch in _body(resp))
+
+    def tag_exists(self, git_url_path: str, tag: str) -> bool:
+        resp = self._http.get(f"/projects/{_project(git_url_path)}/tags/{path_segment(tag)}")
+        if resp.status_code == httpx.codes.NOT_FOUND:
+            return False
+        resp.raise_for_status()
+        return True
+
     def create_repo(
         self,
         git_url_path: str,

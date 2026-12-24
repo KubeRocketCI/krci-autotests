@@ -15,7 +15,7 @@ from krci_testkit.scaffolds import template_files
 from krci_testkit.waits import Timeouts, timeout_knobs
 from tests.test_data.codebase_data import CodebaseTestData
 from tests.utils.cdpipeline_utils import CDPipelineUtils
-from tests.utils.codebase_utils import CodebaseUtils, derive_git_url_path
+from tests.utils.codebase_utils import CodebaseUtils, derive_git_url_path, remove_repository
 from tests.utils.pipelinerun_utils import PipelineRuns
 from tests.utils.portal_utils import PortalBranches
 
@@ -211,7 +211,8 @@ def owned_codebase(
     Scenarios declare their own data instead of the root conftest growing one
     bespoke fixture per scenario. Teardown is an assertion-free SAFETY NET for the
     early-failure path only — happy paths assert deletion inside the test; the VCS
-    repo is removed best-effort (the operator never deletes remote repos)."""
+    repo is removed best-effort (the operator never deletes remote repos), unless
+    the data keeps it (`on_repository`)."""
     created: list[tuple[CodebaseTestData, Codebase]] = []
 
     def _create(data: CodebaseTestData) -> Codebase:
@@ -224,7 +225,7 @@ def owned_codebase(
     for data, codebase in reversed(created):
         # idempotent; a no-op when the test already asserted the deletion itself
         codebase_utils.delete_codebase(data.name)
-        vcs.delete_repo(git_url_path_of(codebase))
+        remove_repository(vcs, data, git_url_path_of(codebase))
 
 
 @pytest.fixture

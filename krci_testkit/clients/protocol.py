@@ -210,6 +210,10 @@ class VCSProvider(Protocol):
 
     def repo_exists(self, git_url_path: str) -> bool: ...
 
+    def has_commits(self, git_url_path: str) -> bool: ...
+
+    def tag_exists(self, git_url_path: str, tag: str) -> bool: ...
+
     def create_repo(
         self,
         git_url_path: str,

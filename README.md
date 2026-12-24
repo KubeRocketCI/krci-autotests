@@ -22,7 +22,12 @@ Coverage:
 - **Portal REST API** — Branch create through the Portal, read until available, duplicate
   refused with 409 `branch_exists`; Rerun of a Build run with one changed param, refused with
   409 `build_in_progress` while the Rerun runs and 409 `rerun_superseded` once it has ended;
-  Branches of two Projects listed by Git branch name, each with its newest Build run.
+  Branches of two Projects listed by Git branch name, each with its newest Build run; a
+  Build run started with the Project and the Branch only, with its Git tag, a second one
+  refused with 409 `build_in_progress`; a start API dry run that takes the Git Secret and
+  clone URL from the Project.
+- **No inbound webhook** — create, clone and import onboarding with a Branch, the Portal
+  starts above, and a build and deploy of an existing Project.
 
 VCS access goes through the `VCSProvider` protocol; clients exist for GitLab, GitHub,
 Bitbucket Cloud and Gerrit. Where a provider has no native equivalent of a neutral merge
@@ -84,10 +89,11 @@ variables win over file values. Copy `.env.example` to `.env` to start.
 | `KRCI_NAMESPACE`    | platform namespace holding KRCI CRs                                      | required        |
 | `KRCI_PORTAL_URL`   | portal base URL                                                          | required for UI and Portal API |
 | `KRCI_PORTAL_TOKEN` | ServiceAccount bearer token for portal login and the Portal REST API     | required for UI and Portal API |
-| `KRCI_PORTAL_PROJECT` | existing application or library Project (Codebase, not the gitops one) with a ready default Branch; the Portal API scenarios that start runs create their Branch on it | required for the Build rerun and the Branch find |
+| `KRCI_PORTAL_PROJECT` | existing application or library Project (Codebase, not the gitops one) with a ready default Branch; the Portal API scenarios that start runs create their Branch on it; an application for the Project deploy | required for the Build rerun and the Branch find |
 | `KRCI_PORTAL_SECOND_PROJECT` | a second existing application or library Project, distinct from `KRCI_PORTAL_PROJECT`; the Branch find scenario creates a Branch on it too | required for the Branch find |
 | `KRCI_GIT_GROUP`    | VCS group/org path prefix for created repos (see below)                  | required        |
 | `KRCI_GIT_SERVER`   | GitServer CR name to test — always explicit; change `KRCI_GIT_GROUP` together with it (org paths differ per provider) | required |
+| `KRCI_CREATE_REPO`, `KRCI_CLONE_REPO`, `KRCI_IMPORT_REPO` | repository names under `KRCI_GIT_GROUP` the onboarding tests use instead of creating one (see [GitHub App GitServer](#github-app-gitserver)) | empty |
 | `KRCI_GIT_API_URL`  | explicit API endpoint, for a provider whose host is not one (Gerrit)      | derived         |
 | `KRCI_GITHUB_TOKEN` | token for template-tarball fetches from api.github.com (import seeds); anonymous is ~60/hour — required in practice for `import-matrix` | empty |
 | `KRCI_VERIFY_SSL`   | TLS verification (false for self-signed environments)                    | `true`          |
@@ -113,7 +119,28 @@ to the Git provider (HTTPS; Gerrit: the `KRCI_GIT_API_URL` scheme, in-cluster de
 | `secretRef`        | `username`, `token`                                           |
 | `nameSshKeySecret` | `token` (Gerrit: `user`, `password` in `gerrit-ciuser-password`) |
 
-With a GitHub App installation token, `KRCI_GIT_GROUP` is an organization.
+### GitHub App GitServer
+
+`KRCI_GIT_SERVER` names a GitServer with `secretRef`; `KRCI_GIT_GROUP` is the App's owner.
+
+| Owner | Repositories | Suites |
+|---|---|---|
+| organization | created and deleted by the run; leave `KRCI_*_REPO` empty | every API suite, given the webhook requirements below |
+| personal account | an App cannot create one: set `KRCI_CREATE_REPO`, `KRCI_CLONE_REPO`, `KRCI_IMPORT_REPO` | `no-webhook` |
+
+`no-webhook` needs no inbound webhook. The other API suites need one, and they open pull
+requests and comments with the GitServer token: the App needs Pull requests write, and the
+pipeline `githubAcl` filter must allow the App as author.
+
+- `KRCI_CREATE_REPO`, `KRCI_CLONE_REPO`: an empty repository, new for each run (the operator
+  refuses one with history it did not push).
+- `KRCI_IMPORT_REPO`: a repository with a commit; the operator pushes the deploy templates
+  into it when they are missing.
+- No Codebase on the cluster may use these repositories. The suite never deletes them.
+- `KRCI_PORTAL_PROJECT` is a Project of `KRCI_GIT_SERVER`. The deploy test needs an
+  application, an image registry that accepts it, and an Argo CD credential for its repository.
+- The start API test skips on a Portal older than contract `4.12.0`. It needs edp-tekton
+  0.31.0 or later.
 
 ### Portal token
 
@@ -165,6 +192,7 @@ make test SUITE=smoke          # full smoke (API + UI)
 make test SUITE=smoke-api      # API smoke only
 make test SUITE=smoke-ui       # UI smoke only (headless)
 make test SUITE=portal-api     # scenarios through the Portal REST API
+make test SUITE=no-webhook     # no inbound webhook needed
 make test SUITE=regression     # core regression (onboarding, branch CRUD, deploy flows)
 make test SUITE=stack-matrix   # onboarding for every stack in the catalog (long)
 make test SUITE=journey     # full-chain provider-certification journey

@@ -25,6 +25,7 @@ from krci_testkit.clients.protocol import (
     http_client,
     normalize_ci_state,
     paginate,
+    path_segment,
     poll_merge,
 )
 from krci_testkit.platform import CIStatus
@@ -97,6 +98,20 @@ class GitLabClient:
         """Whether the remote repository is already there. 404 is the answer "no",
         not an error: a caller asks this precisely because either state is normal."""
         resp = self._http.get(f"/projects/{_project(git_url_path)}")
+        if resp.status_code == httpx.codes.NOT_FOUND:
+            return False
+        resp.raise_for_status()
+        return True
+
+    def has_commits(self, git_url_path: str) -> bool:
+        project = _project(git_url_path)
+        resp = self._http.get(f"/projects/{project}/repository/commits", params={"per_page": 1})
+        resp.raise_for_status()
+        return bool(resp.json())
+
+    def tag_exists(self, git_url_path: str, tag: str) -> bool:
+        project = _project(git_url_path)
+        resp = self._http.get(f"/projects/{project}/repository/tags/{path_segment(tag)}")
         if resp.status_code == httpx.codes.NOT_FOUND:
             return False
         resp.raise_for_status()

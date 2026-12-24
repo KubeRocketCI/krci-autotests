@@ -5,6 +5,7 @@ Build/review runs are watched (never created) via tests/utils/pipelinerun_utils.
 """
 
 import logging
+from typing import Protocol
 
 from krci_testkit.clusters import Cluster
 from krci_testkit.models import (
@@ -31,6 +32,19 @@ def derive_git_url_path(data: CodebaseTestData, git_group: str) -> str:
     seeded ahead of the CR (the import flow) must land at the SAME path the CR
     will derive — one formula, or the two silently drift apart."""
     return data.git_url_path or repo_path(git_group, data.name)
+
+
+class RepositoryRemover(Protocol):
+    def delete_repo(self, git_url_path: str) -> None: ...
+
+
+def remove_repository(vcs: RepositoryRemover, data: CodebaseTestData, git_url_path: str) -> None:
+    """Teardown of a Codebase's repository. The operator never deletes one, so the test
+    removes what the run created and leaves a repository the environment provides."""
+    if data.keep_repository:
+        log.info("keeping repository %s", git_url_path)
+        return
+    vcs.delete_repo(git_url_path)
 
 
 def codebase_spec(data: CodebaseTestData, *, git_server: str, git_group: str) -> dict:

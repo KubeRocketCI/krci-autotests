@@ -41,6 +41,17 @@ def manual_pipeline(app: str, branch: str) -> CDPipelineTestData:
     )
 
 
+def stream_pipeline(app: str, stream: str) -> CDPipelineTestData:
+    """One Manual stage over a named image stream, for a Branch whose stream name
+    is read from the platform."""
+    return CDPipelineTestData(
+        name=unique_name("pdpl"),
+        applications=[app],
+        input_streams=[stream],
+        stages=[StageTestData(name="dev", order=0, trigger_type=TriggerType.Manual)],
+    )
+
+
 def auto_pipeline(app: str, branch: str) -> CDPipelineTestData:
     """One Auto stage; deploy is rendered by the platform on CBIS update."""
     return CDPipelineTestData(

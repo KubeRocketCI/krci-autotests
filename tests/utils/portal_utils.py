@@ -12,6 +12,7 @@ from krci_testkit import labels
 from krci_testkit.clusters import Cluster
 from krci_testkit.errors import NotFound, Unavailable
 from krci_testkit.models import CodebaseBranch, PipelineRun, name_of
+from krci_testkit.platform import RunWorkspace
 from krci_testkit.portal import (
     PortalBranch,
     PortalBranchPage,
@@ -22,6 +23,18 @@ from krci_testkit.portal import (
 from krci_testkit.waits import Timeouts, wait_for, wait_gone
 
 log = logging.getLogger(__name__)
+
+
+def params_in(manifest: dict[str, Any]) -> dict[str, Any]:
+    """The params of a PipelineRun manifest."""
+    return {param["name"]: param.get("value") for param in manifest["spec"].get("params", [])}
+
+
+def git_secret_in(manifest: dict[str, Any]) -> str:
+    """The Secret a PipelineRun manifest binds to the Git credentials workspace."""
+    workspaces = manifest["spec"]["workspaces"]
+    bound = next(w for w in workspaces if w["name"] == RunWorkspace.GIT_CREDENTIALS)
+    return bound["secret"]["secretName"]
 
 
 class PortalBranches:
@@ -101,6 +114,16 @@ class PortalRuns:
         Results can remove a run from the cluster after it ends."""
         spec = self.cluster.get(PipelineRun, name).spec
         return {param.name: param.value.root for param in (spec.params if spec else None) or []}
+
+    def result_of(self, name: str, result: str) -> str:
+        """A result of an ended run on the cluster."""
+        status = self.cluster.get(PipelineRun, name).status
+        results = {r.name: r.value.root for r in (status.results if status else None) or []}
+        return results[result]
+
+    def git_secret_of(self, name: str) -> str:
+        """The Secret bound to the run's Git credentials workspace."""
+        return git_secret_in(self.cluster.get_raw(PipelineRun, name))
 
     def wait_ended(self, name: str) -> PortalPipelineRun:
         return wait_for(

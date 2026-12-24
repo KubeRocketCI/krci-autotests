@@ -10,13 +10,29 @@ from functools import partial
 import httpx
 
 from krci_testkit.auth import portal_token_identity
-from krci_testkit.clients import vcs_client
+from krci_testkit.clients import VCSProvider, vcs_client
 from krci_testkit.clusters import Cluster, NotFound
-from krci_testkit.config import load_config
+from krci_testkit.config import KrciConfig, load_config
 from krci_testkit.git_servers import connected_git_server, git_credentials
 from krci_testkit.models import CDPipeline, Codebase, PipelineRun, Stage, name_of
+from krci_testkit.naming import repo_path
 from krci_testkit.portal import REQUIRED_CONTRACT, contract_supports, portal_client
 from krci_testkit.waits import reconciled
+
+
+def repository_failures(client: VCSProvider, cfg: KrciConfig) -> list[str]:
+    failures: list[str] = []
+    for repo in filter(None, (cfg.create_repo, cfg.clone_repo, cfg.import_repo)):
+        path = repo_path(cfg.git_group, repo)
+        if not client.repo_exists(path):
+            failures.append(f"repository {path} does not exist")
+        elif repo == cfg.import_repo and not client.has_commits(path):
+            failures.append(
+                f"repository {path} has no commit: KRCI_IMPORT_REPO needs one, such as a README"
+            )
+        else:
+            print(f"OK   repository: {path} exists")
+    return failures
 
 
 def main() -> int:
@@ -44,6 +60,7 @@ def main() -> int:
                 verify=cfg.httpx_verify,
             )
             print(f"OK   vcs: API authenticated ({client.ping()})")
+            failures.extend(repository_failures(client, cfg))
         except Exception as exc:  # noqa: BLE001
             failures.append(f"vcs API check failed: {exc}")
     except NotFound as exc:

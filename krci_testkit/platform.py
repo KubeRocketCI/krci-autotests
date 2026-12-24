@@ -84,6 +84,27 @@ class PortalErrorReason(StrEnum):
     RERUN_SUPERSEDED = "rerun_superseded"
 
 
+class RunParam(StrEnum):
+    """Param names of the platform's build pipelines."""
+
+    CODEBASE_NAME = "CODEBASE_NAME"
+    CODEBASE_BRANCH_NAME = "CODEBASEBRANCH_NAME"
+    GIT_SOURCE_REVISION = "git-source-revision"
+    GIT_SOURCE_URL = "git-source-url"
+
+
+class RunResult(StrEnum):
+    """Result names of the platform's build pipelines."""
+
+    VCS_TAG = "VCS_TAG"
+
+
+class RunWorkspace(StrEnum):
+    """Workspace names of the platform's pipelines."""
+
+    GIT_CREDENTIALS = "git-creds"
+
+
 class PortalRunStatus(StrEnum):
     """PipelineRun `status` of the Portal REST API. Pending, Running and Cancelling mean in
     progress; the other values are end statuses."""

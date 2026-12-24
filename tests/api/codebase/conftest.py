@@ -6,9 +6,15 @@ colliding inside one run (the owned_codebase factory enforces it)."""
 import pytest
 
 from krci_testkit.clients import MergeStrategy, VCSProvider
-from krci_testkit.models import GitServer
-from tests.conftest import OwnedCodebase
-from tests.test_data.codebase_data import created_codebase
+from krci_testkit.config import KrciConfig
+from krci_testkit.models import Codebase, GitServer
+from tests.conftest import OwnedCodebase, OwnedImportedCodebase
+from tests.test_data.codebase_data import (
+    cloned_codebase,
+    created_codebase,
+    imported_codebase,
+    on_repository,
+)
 from tests.test_data.stacks import HELM_LIBRARY
 
 
@@ -22,3 +28,30 @@ def squash_codebase(owned_codebase: OwnedCodebase, vcs: VCSProvider, git_server:
             f"{', '.join(sorted(vcs.merge_strategies))})"
         )
     return owned_codebase(created_codebase(HELM_LIBRARY, "sqsh"))
+
+
+@pytest.fixture
+def create_onboarding(owned_codebase: OwnedCodebase, cfg: KrciConfig) -> Codebase:
+    """Create strategy into KRCI_CREATE_REPO, else into a repository the platform creates."""
+    data = created_codebase(HELM_LIBRARY, "obcr")
+    return owned_codebase(on_repository(data, cfg.git_group, cfg.create_repo))
+
+
+@pytest.fixture
+def clone_onboarding(owned_codebase: OwnedCodebase, cfg: KrciConfig) -> Codebase:
+    """Clone strategy into KRCI_CLONE_REPO, else into a repository the platform creates."""
+    data = cloned_codebase(HELM_LIBRARY, "obcl")
+    return owned_codebase(on_repository(data, cfg.git_group, cfg.clone_repo))
+
+
+@pytest.fixture
+def import_onboarding(
+    owned_codebase: OwnedCodebase,
+    owned_imported_codebase: OwnedImportedCodebase,
+    cfg: KrciConfig,
+) -> Codebase:
+    """Import of KRCI_IMPORT_REPO, else of a repository seeded through the provider API."""
+    data = imported_codebase(HELM_LIBRARY, "obim")
+    if cfg.import_repo:
+        return owned_codebase(on_repository(data, cfg.git_group, cfg.import_repo))
+    return owned_imported_codebase(HELM_LIBRARY.template_repo_url, data)

@@ -78,16 +78,21 @@ def latest_tag(cbis: CodebaseImageStream) -> str:
     return latest_tag_entry(cbis)["name"]
 
 
-def wait_image_entry(cluster: Cluster, timeouts: Timeouts, codebase: str, branch: str) -> dict:
-    """Latest tag entry of <codebase>-<branch> once the stream exists and carries one."""
+def wait_stream_entry(cluster: Cluster, timeouts: Timeouts, stream: str) -> dict:
+    """Latest tag entry of a CodebaseImageStream once it exists and carries one."""
     cbis = wait_for(
-        lambda: cluster.get(CodebaseImageStream, image_stream_name(codebase, branch)),
+        lambda: cluster.get(CodebaseImageStream, stream),
         lambda s: bool(s.spec and s.spec.tags),
         timeout=timeouts.run_trigger,
         interval=timeouts.poll_interval,
-        describe=f"codebaseimagestream {codebase}-{branch} has a tag",
+        describe=f"codebaseimagestream {stream} has a tag",
     )
     return latest_tag_entry(cbis)
+
+
+def wait_image_entry(cluster: Cluster, timeouts: Timeouts, codebase: str, branch: str) -> dict:
+    """Latest tag entry of <codebase>-<branch> once the stream exists and carries one."""
+    return wait_stream_entry(cluster, timeouts, image_stream_name(codebase, branch))
 
 
 def wait_image_tag(cluster: Cluster, timeouts: Timeouts, codebase: str, branch: str) -> str:

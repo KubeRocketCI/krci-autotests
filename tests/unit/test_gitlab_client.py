@@ -319,3 +319,18 @@ def test_change_statuses_resolves_head_sha_and_normalizes():
     )
     statuses = _client(rec).change_statuses("/grp/app", Change(id="7", source_branch="b", url="u"))
     assert CommitStatus(name="review-pipeline", state=CIStatus.SUCCESS) in statuses
+
+
+@pytest.mark.parametrize(("status", "exists"), [(200, True), (404, False)])
+def test_tag_exists_reads_a_tag_whose_name_has_a_slash(status: int, exists: bool):
+    tag = "/api/v4/projects/grp/app/repository/tags/build/0.1.0"
+    rec = Recorder({("GET", tag): [(status, {})]})
+
+    assert _client(rec).tag_exists("/grp/app", "build/0.1.0") is exists
+
+
+@pytest.mark.parametrize(("body", "found"), [([{"id": "a1"}], True), ([], False)])
+def test_has_commits_reads_the_commit_list(body: list, found: bool):
+    rec = Recorder({("GET", "/api/v4/projects/grp/app/repository/commits"): [(200, body)]})
+
+    assert _client(rec).has_commits("/grp/app") is found

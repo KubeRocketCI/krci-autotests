@@ -108,6 +108,21 @@ class GitHubClient:
         resp.raise_for_status()
         return True
 
+    def has_commits(self, git_url_path: str) -> bool:
+        resp = self._http.get(f"{_repo(git_url_path)}/commits", params={"per_page": 1})
+        # GitHub answers 409, not an empty list, for a repository without a commit.
+        if resp.status_code == httpx.codes.CONFLICT:
+            return False
+        resp.raise_for_status()
+        return True
+
+    def tag_exists(self, git_url_path: str, tag: str) -> bool:
+        resp = self._http.get(f"{_repo(git_url_path)}/git/ref/tags/{quote(tag)}")
+        if resp.status_code == httpx.codes.NOT_FOUND:
+            return False
+        resp.raise_for_status()
+        return True
+
     def create_repo(
         self,
         git_url_path: str,

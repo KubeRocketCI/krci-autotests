@@ -9,6 +9,7 @@ validation requires a Bitbucket-connected cluster; translation is unit-tested.
 
 import logging
 from collections.abc import Mapping
+from urllib.parse import quote
 
 import httpx
 
@@ -103,6 +104,18 @@ class BitbucketClient:
         """Whether the remote repository is already there. 404 is the answer "no",
         not an error: a caller asks this precisely because either state is normal."""
         resp = self._http.get(_repo(git_url_path))
+        if resp.status_code == httpx.codes.NOT_FOUND:
+            return False
+        resp.raise_for_status()
+        return True
+
+    def has_commits(self, git_url_path: str) -> bool:
+        resp = self._http.get(f"{_repo(git_url_path)}/commits", params={"pagelen": 1})
+        resp.raise_for_status()
+        return bool(resp.json()["values"])
+
+    def tag_exists(self, git_url_path: str, tag: str) -> bool:
+        resp = self._http.get(f"{_repo(git_url_path)}/refs/tags/{quote(tag)}")
         if resp.status_code == httpx.codes.NOT_FOUND:
             return False
         resp.raise_for_status()

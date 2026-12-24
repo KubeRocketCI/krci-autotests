@@ -30,6 +30,13 @@ class KrciConfig(BaseSettings):
     # multi-provider clusters an implicit "first connected" pick would silently
     # test an arbitrary provider). Change KRCI_GIT_GROUP together with this.
     git_server: str
+    # Repository names under git_group that the onboarding scenarios use instead of
+    # creating one: for create and clone an empty repository, for import one with a
+    # commit. Required where the Git server cannot create repositories (a GitHub App
+    # on a personal account). The suite never deletes them.
+    create_repo: str | None = None
+    clone_repo: str | None = None
+    import_repo: str | None = None
     # Explicit API endpoint, for a provider whose host is not one. Gerrit's gitHost
     # is a cluster-internal service name, so a run from OUTSIDE the cluster has to
     # say where the API answers; a run inside it derives the endpoint and needs
