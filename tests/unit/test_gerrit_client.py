@@ -24,7 +24,9 @@ CHANGE = Change(id="42", source_branch="unused", url="u")
 SSH_KEY_SECRET = "ci-gerrit"
 
 
-def _gitserver(provider: str = "gerrit") -> GitServer:
+def _gitserver(
+    provider: str = "gerrit", *, auth: dict | None = None, https_port: int = 443
+) -> GitServer:
     return GitServer.model_validate(
         {
             "apiVersion": "v2.edp.epam.com/v1",
@@ -34,9 +36,9 @@ def _gitserver(provider: str = "gerrit") -> GitServer:
                 "gitHost": "gerrit.krci",
                 "gitProvider": provider,
                 "gitUser": "edp-ci",
-                "httpsPort": 443,
-                "nameSshKeySecret": SSH_KEY_SECRET,
+                "httpsPort": https_port,
                 "sshPort": 30022,
+                **(auth or {"nameSshKeySecret": SSH_KEY_SECRET}),
             },
         }
     )
@@ -285,11 +287,13 @@ def test_gerrit_client_satisfies_protocol():
     assert isinstance(_client(GerritRecorder({})), VCSProvider)
 
 
-def test_gerrit_reads_the_http_password_beside_its_ssh_key():
-    """The GitServer names only the SSH key the platform pushes with; the REST API
-    needs an HTTP password, which the platform keeps in a secret of its own."""
+def test_gerrit_reads_the_ci_user_password_beside_the_gitserver_secret():
     assert credential_secrets(_gitserver()) == [SSH_KEY_SECRET, "gerrit-ciuser-password"]
     assert credential_secrets(_gitserver("github")) == [SSH_KEY_SECRET]
+    assert credential_secrets(_gitserver(auth={"secretRef": {"name": "app"}})) == [
+        "app",
+        "gerrit-ciuser-password",
+    ]
 
 
 def test_vcs_client_builds_gerrit_from_the_merged_credentials():
@@ -310,17 +314,46 @@ def test_vcs_client_names_the_secrets_it_read_when_a_key_is_missing():
     assert "BEGIN KEY" not in message
 
 
-def test_gerrit_defaults_to_the_in_cluster_endpoint_and_honours_an_override():
-    """gitHost is a Kubernetes service name that resolves nowhere else, so the
-    derived endpoint only works from inside the cluster; a run from outside says
-    where the API answers."""
-    creds = {"user": "edp-ci", "password": "pw"}
-    # The resolved endpoint is read off the client itself: getting it wrong is
-    # silent until a live run cannot reach the server at all.
-    default = vcs_client(_gitserver(), lambda: creds)
-    assert str(default._http.base_url) == "http://gerrit.krci:8080/a/"  # pyright: ignore[reportAttributeAccessIssue]
-    override = vcs_client(_gitserver(), lambda: creds, api_url=BASE)
-    assert str(override._http.base_url) == "https://gerrit.example.test/a/"  # pyright: ignore[reportAttributeAccessIssue]
+_SECRET_REF = {"secretRef": {"name": "ci-gerrit"}}
+_LEGACY = {"nameSshKeySecret": SSH_KEY_SECRET}
+
+
+def _ping(git_server: GitServer, api_url: str | None = None) -> Any:
+    rec = GerritRecorder({("GET", "/a/config/server/version"): [(200, "3.14.2")]})
+    credentials = {"username": "other", "token": "tok", "user": "edp-ci", "password": "pw"}
+    vcs_client(git_server, lambda: credentials, api_url=api_url, transport=rec.transport).ping()
+    return rec.requests[0]
+
+
+@pytest.mark.parametrize(
+    ("auth", "https_port", "origin"),
+    [
+        (_SECRET_REF, 443, "https://gerrit.krci"),
+        (_SECRET_REF, 8443, "https://gerrit.krci:8443"),
+        (_LEGACY, 443, "http://gerrit.krci:8080"),
+    ],
+    ids=["secretRef", "secretRef-port", "nameSshKeySecret"],
+)
+def test_the_gitserver_field_in_use_selects_the_rest_address(
+    auth: dict, https_port: int, origin: str
+):
+    request = _ping(_gitserver(auth=auth, https_port=https_port))
+
+    assert str(request.url) == f"{origin}/a/config/server/version"
+
+
+@pytest.mark.parametrize("auth", [_SECRET_REF, _LEGACY], ids=["secretRef", "nameSshKeySecret"])
+def test_an_explicit_api_url_wins_over_the_gitserver(auth: dict):
+    request = _ping(_gitserver(auth=auth), api_url=BASE)
+
+    assert str(request.url) == "https://gerrit.example.test/a/config/server/version"
+
+
+def test_secret_ref_gerrit_authenticates_with_the_ci_user_password():
+    request = _ping(_gitserver(auth=_SECRET_REF))
+
+    expected = base64.b64encode(b"edp-ci:pw").decode()
+    assert request.headers["Authorization"] == f"Basic {expected}"
 
 
 def test_basic_auth_header_is_sent_on_the_authenticated_prefix():

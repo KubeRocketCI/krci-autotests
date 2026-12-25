@@ -39,8 +39,9 @@ starts: the squash-merge scenario does not run against Gerrit.
 
 Gerrit differs enough to be worth naming: a change is a revision proposed against the target
 branch rather than a pull request from a source branch, landing one needs an approving vote
-and not just a request, and its `gitHost` is a cluster-internal service name. A run from
-inside the cluster derives the endpoint; a run from outside supplies `KRCI_GIT_API_URL`.
+and not just a request, and its REST address depends on the `GitServer`: with `secretRef` it
+is `https://<gitHost>:<httpsPort>`; without it, `http://<gitHost>:8080`, which resolves only
+inside the cluster. `KRCI_GIT_API_URL` overrides both.
 
 The suite is environment-neutral: no cluster names, hosts or namespaces are hardcoded.
 Everything comes from configuration you provision per environment. Self-signed certificates
@@ -94,7 +95,7 @@ variables win over file values. Copy `.env.example` to `.env` to start.
 | `KRCI_GIT_GROUP`    | VCS group/org path prefix for created repos (see below)                  | required        |
 | `KRCI_GIT_SERVER`   | GitServer CR name to test — always explicit; change `KRCI_GIT_GROUP` together with it (org paths differ per provider) | required |
 | `KRCI_CREATE_REPO`, `KRCI_CLONE_REPO`, `KRCI_IMPORT_REPO` | repository names under `KRCI_GIT_GROUP` the onboarding tests use instead of creating one (see [GitHub App GitServer](#github-app-gitserver)) | empty |
-| `KRCI_GIT_API_URL`  | explicit API endpoint, for a provider whose host is not one (Gerrit)      | derived         |
+| `KRCI_GIT_API_URL`  | explicit API endpoint, overrides the derived one                         | derived         |
 | `KRCI_GITHUB_TOKEN` | token for template-tarball fetches from api.github.com (import seeds); anonymous is ~60/hour — required in practice for `import-matrix` | empty |
 | `KRCI_VERIFY_SSL`   | TLS verification (false for self-signed environments)                    | `true`          |
 | `KRCI_CA_BUNDLE`    | optional CA bundle path                                                  | empty           |
@@ -112,12 +113,16 @@ URL-encoded path. GitHub and Bitbucket address repos as `<owner>/<repo>` and tak
 ### Git credentials
 
 The suite reads the Git credentials from the Secret the `GitServer` names, on each REST request
-to the Git provider (HTTPS; Gerrit: the `KRCI_GIT_API_URL` scheme, in-cluster default HTTP).
+to the Git provider (HTTPS; Gerrit without `secretRef`: in-cluster HTTP). `KRCI_GIT_API_URL`
+sets the scheme when given.
 
 | `GitServer` field  | Secret keys the suite needs                                   |
 |--------------------|---------------------------------------------------------------|
 | `secretRef`        | `username`, `token`                                           |
-| `nameSshKeySecret` | `token` (Gerrit: `user`, `password` in `gerrit-ciuser-password`) |
+| `nameSshKeySecret` | `token` (not Gerrit)                                          |
+
+With either field, Gerrit reads `user`, `password` from `gerrit-ciuser-password` and sends
+those on REST requests.
 
 ### GitHub App GitServer
 

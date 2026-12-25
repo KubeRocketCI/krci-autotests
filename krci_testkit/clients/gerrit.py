@@ -87,9 +87,8 @@ class BinaryContentUnsupported(Exception):
 
 
 def in_cluster_api_url(host: str) -> str:
-    """The REST endpoint reachable from inside the cluster, the only one derivable
-    from the GitServer. Its httpsPort 443 serves the git remote, which the REST
-    API does not answer on; the API lives on the platform image's own HTTP port."""
+    """The REST endpoint of a GitServer without secretRef, reachable only from inside
+    the cluster: the platform image serves the API on its own HTTP port."""
     return f"http://{host}:8080"
 
 
