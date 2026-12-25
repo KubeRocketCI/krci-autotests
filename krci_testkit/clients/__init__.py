@@ -24,11 +24,15 @@ from krci_testkit.models import GitProvider, GitServer, name_of
 # Maps a credential key to the function that reads its current value.
 type _CredentialReader = Callable[[str], Callable[[], str]]
 
-# Credential secrets a provider needs BEYOND the one its GitServer names. Gerrit's
-# nameSshKeySecret holds the SSH key the platform pushes with; the REST API needs
-# an HTTP password, which the platform keeps in a secret of its own.
+# Credential secrets a provider needs BEYOND the one its GitServer names. Gerrit REST
+# authenticates with the HTTP password of the CI user, which the platform keeps in a
+# secret of its own, whichever field the GitServer uses.
 _EXTRA_CREDENTIAL_SECRETS: dict[GitProvider, tuple[str, ...]] = {
     GitProvider.gerrit: ("gerrit-ciuser-password",),
+}
+
+_SECRET_REF_API_URLS: dict[GitProvider, Callable[[str], str]] = {
+    GitProvider.gerrit: lambda host: f"https://{host}",
 }
 
 
@@ -62,9 +66,8 @@ class ClientBuilder(Protocol):
     conform to: a mismatched keyword is a pyright error at registration, not a
     generic TypeError on the first vcs_client() call in a live run.
 
-    api_url is the caller's explicit API endpoint, or None to derive one from the
-    GitServer's host. It exists because a host is not always an endpoint: Gerrit's
-    is a cluster-internal service name."""
+    api_url is the endpoint vcs_client resolved, or None to derive one from the
+    GitServer's host."""
 
     def __call__(
         self,
@@ -115,9 +118,6 @@ def _bitbucket(
 def _gerrit(
     host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
-    # The default is the in-cluster service address, the only endpoint derivable
-    # from the GitServer: gitHost is a Kubernetes service name that resolves
-    # nowhere else. A run from outside the cluster supplies api_url.
     return GerritClient(
         api_url or in_cluster_api_url(host),
         credential("user"),
@@ -147,8 +147,8 @@ def vcs_client(
     request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
     transport: httpx.BaseTransport | None = None,
 ) -> VCSProvider:
-    """The provider client of a GitServer. REST calls use HTTPS; Gerrit uses HTTP
-    unless api_url is HTTPS.
+    """The provider client of a GitServer. REST calls use HTTPS; Gerrit without
+    secretRef uses in-cluster HTTP. api_url overrides the derived endpoint.
 
     read_credentials returns the current data of the GitServer's secrets; the client
     calls it on each request. A missing key raises here, before the first request. A
@@ -182,9 +182,11 @@ def vcs_client(
         return read
 
     if spec.secretRef:
-        # The secretRef Secret contract; REST calls send the token alone.
+        # The secretRef Secret contract, including keys that REST calls do not send.
         for required in ("username", "token"):
             credential(required)
+        if not api_url and (derive := _SECRET_REF_API_URLS.get(git_provider)):
+            api_url = derive(host)
     return builder(
         host,
         api_url,

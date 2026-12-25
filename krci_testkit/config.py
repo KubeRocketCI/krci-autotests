@@ -37,10 +37,9 @@ class KrciConfig(BaseSettings):
     create_repo: str | None = None
     clone_repo: str | None = None
     import_repo: str | None = None
-    # Explicit API endpoint, for a provider whose host is not one. Gerrit's gitHost
-    # is a cluster-internal service name, so a run from OUTSIDE the cluster has to
-    # say where the API answers; a run inside it derives the endpoint and needs
-    # nothing. Left unset for every provider whose host IS its endpoint.
+    # Explicit API endpoint, overrides the derived one. Required from OUTSIDE the
+    # cluster for a Gerrit GitServer without secretRef: its gitHost is a
+    # cluster-internal service name.
     git_api_url: str | None = None
     # Optional token for fetching template tarballs from api.github.com: anonymous
     # calls are capped at ~60/hour/IP, which an import sweep over the catalog exceeds.
