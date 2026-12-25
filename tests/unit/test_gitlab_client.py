@@ -1,20 +1,26 @@
 """Unit tests for GitLabClient verb -> endpoint translation (mock transport, no network)."""
 
 import json
+from typing import cast
 
 import pytest
 
 from krci_testkit import clients
-from krci_testkit.clients import UnsupportedProvider, vcs_client
+from krci_testkit.clients import MissingCredential, UnsupportedProvider, vcs_client
 from krci_testkit.clients.gitlab import GitLabClient
 from krci_testkit.clients.protocol import Change, CommitStatus, MergeStrategy, VCSProvider
+from krci_testkit.clusters import Cluster
+from krci_testkit.git_servers import git_credentials
 from krci_testkit.models import GitProvider, GitServer
 from krci_testkit.platform import CIStatus
 from krci_testkit.waits import WaitTimeout
 from tests.unit.vcs_mock import Recorder
 
+_SECRET_REF = {"secretRef": {"name": "ci-gitlab"}}
+_LEGACY = {"gitUser": "git", "nameSshKeySecret": "ci-creds", "sshPort": 22}
 
-def _gitserver(provider: str = "gitlab") -> GitServer:
+
+def _gitserver(provider: str = "gitlab", auth: dict = _LEGACY) -> GitServer:
     return GitServer.model_validate(
         {
             "apiVersion": "v2.edp.epam.com/v1",
@@ -23,10 +29,8 @@ def _gitserver(provider: str = "gitlab") -> GitServer:
             "spec": {
                 "gitHost": "git.example.test",
                 "gitProvider": provider,
-                "gitUser": "git",
                 "httpsPort": 443,
-                "nameSshKeySecret": "ci-creds",
-                "sshPort": 22,
+                **auth,
             },
         }
     )
@@ -92,6 +96,31 @@ def test_delete_repo_tolerates_missing_project():
 
 def test_vcs_client_dispatches_to_the_providers_client():
     assert isinstance(vcs_client(_gitserver(), lambda: {"token": "tok"}), GitLabClient)
+
+
+def test_secret_ref_gitlab_client_sends_the_token_of_the_named_secret():
+    secrets = {"ci-gitlab": {"username": "oauth2", "token": "fake-token"}}
+
+    class _Secrets:
+        def get_secret(self, name: str) -> dict[str, str]:
+            return secrets[name]
+
+    git_server = _gitserver(auth=_SECRET_REF)
+    rec = Recorder({("GET", "/api/v4/version"): [(200, {"version": "18.0.0"})]})
+    client = vcs_client(
+        git_server,
+        lambda: git_credentials(cast(Cluster, _Secrets()), git_server),
+        transport=rec.transport,
+    )
+
+    client.ping()
+
+    assert rec.requests[0].headers["PRIVATE-TOKEN"] == "fake-token"
+
+
+def test_secret_ref_gitlab_secret_without_username_is_refused():
+    with pytest.raises(MissingCredential, match="no 'username' key.*ci-gitlab"):
+        vcs_client(_gitserver(auth=_SECRET_REF), lambda: {"token": "fake-token"})
 
 
 def test_vcs_client_rejects_a_provider_that_has_no_client(monkeypatch: pytest.MonkeyPatch):
