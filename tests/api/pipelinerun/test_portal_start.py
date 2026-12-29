@@ -4,7 +4,7 @@ import pytest
 
 from krci_testkit.clients import VCSProvider, credential_secrets
 from krci_testkit.clusters import Cluster
-from krci_testkit.git_servers import repository_url, scp_form
+from krci_testkit.git_servers import repository_url
 from krci_testkit.models import (
     Codebase,
     GitServer,
@@ -47,8 +47,8 @@ def test_portal_start_build(
     And   the Git tag it reports exists in the repository
     And   the image stream of the Branch carries a tag
 
-    Not asserted: the SSH port of the clone URL; the commit statuses; the image in the
-    registry; the Git branch and the Git tag stay in the repository.
+    Not asserted: the commit statuses; the image in the registry; the Git branch and the
+    Git tag stay in the repository.
     """
     name = start_branch.branch_name
     portal_branches.create(build_project, name)
@@ -65,9 +65,7 @@ def test_portal_start_build(
     params = start_runs.params_of(run.name)
     repository = git_url_path_of(project_codebase)
     assert params[RunParam.CODEBASE_BRANCH_NAME] == name_of(branch)
-    assert scp_form(params[RunParam.GIT_SOURCE_URL]) == scp_form(
-        repository_url(git_server, repository)
-    )
+    assert params[RunParam.GIT_SOURCE_URL] == repository_url(git_server, repository)
     assert start_runs.git_secret_of(run.name) == credential_secrets(git_server)[0]
 
     assert start_runs.wait_ended(run.name).status == PortalRunStatus.SUCCEEDED
@@ -94,8 +92,8 @@ def test_portal_start_fills_git_source(
     Then  the run binds the Secret of the GitServer
     And   it carries the clone URL of the GitServer
 
-    Not asserted: a run, because the request is a dry run; the SSH port of the clone
-    URL; the Branch params and labels, which the start API leaves to the caller.
+    Not asserted: a run, because the request is a dry run; the Branch params and labels,
+    which the start API leaves to the caller.
     """
     branch = default_branch_of(project_codebase)
     pipeline = portal_branches.wait_available(build_project, branch).buildPipeline
@@ -108,5 +106,5 @@ def test_portal_start_fills_git_source(
     )
 
     url = repository_url(git_server, git_url_path_of(project_codebase))
-    assert scp_form(params_in(manifest)[RunParam.GIT_SOURCE_URL]) == scp_form(url)
+    assert params_in(manifest)[RunParam.GIT_SOURCE_URL] == url
     assert git_secret_in(manifest) == credential_secrets(git_server)[0]

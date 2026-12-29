@@ -56,6 +56,12 @@ def name_of(model) -> str:
     return meta["name"] if isinstance(meta, dict) else meta.name
 
 
+def https_authority_of(git_server) -> str:
+    """httpsPort 0 means unset."""
+    spec = git_server.spec
+    return spec.gitHost if spec.httpsPort in (0, 443) else f"{spec.gitHost}:{spec.httpsPort}"
+
+
 def git_url_path_of(codebase) -> str:
     """A Codebase's spec.gitUrlPath — one named accessor for the repo path every
     VCS call needs, so the field name lives in one place (same role as name_of)."""

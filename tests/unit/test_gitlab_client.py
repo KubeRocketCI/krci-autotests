@@ -16,11 +16,10 @@ from krci_testkit.platform import CIStatus
 from krci_testkit.waits import WaitTimeout
 from tests.unit.vcs_mock import Recorder
 
-_SECRET_REF = {"secretRef": {"name": "ci-gitlab"}}
-_LEGACY = {"gitUser": "git", "nameSshKeySecret": "ci-creds", "sshPort": 22}
+_SECRET_DATA = {"username": "oauth2", "token": "fake-token"}
 
 
-def _gitserver(provider: str = "gitlab", auth: dict = _LEGACY) -> GitServer:
+def _gitserver(provider: str = "gitlab") -> GitServer:
     return GitServer.model_validate(
         {
             "apiVersion": "v2.edp.epam.com/v1",
@@ -30,7 +29,7 @@ def _gitserver(provider: str = "gitlab", auth: dict = _LEGACY) -> GitServer:
                 "gitHost": "git.example.test",
                 "gitProvider": provider,
                 "httpsPort": 443,
-                **auth,
+                "secretRef": {"name": "ci-gitlab"},
             },
         }
     )
@@ -95,17 +94,17 @@ def test_delete_repo_tolerates_missing_project():
 
 
 def test_vcs_client_dispatches_to_the_providers_client():
-    assert isinstance(vcs_client(_gitserver(), lambda: {"token": "tok"}), GitLabClient)
+    assert isinstance(vcs_client(_gitserver(), lambda: _SECRET_DATA), GitLabClient)
 
 
-def test_secret_ref_gitlab_client_sends_the_token_of_the_named_secret():
-    secrets = {"ci-gitlab": {"username": "oauth2", "token": "fake-token"}}
+def test_gitlab_client_sends_the_token_of_the_named_secret():
+    secrets = {"ci-gitlab": _SECRET_DATA}
 
     class _Secrets:
         def get_secret(self, name: str) -> dict[str, str]:
             return secrets[name]
 
-    git_server = _gitserver(auth=_SECRET_REF)
+    git_server = _gitserver()
     rec = Recorder({("GET", "/api/v4/version"): [(200, {"version": "18.0.0"})]})
     client = vcs_client(
         git_server,
@@ -118,9 +117,9 @@ def test_secret_ref_gitlab_client_sends_the_token_of_the_named_secret():
     assert rec.requests[0].headers["PRIVATE-TOKEN"] == "fake-token"
 
 
-def test_secret_ref_gitlab_secret_without_username_is_refused():
+def test_gitlab_secret_without_username_is_refused():
     with pytest.raises(MissingCredential, match="no 'username' key.*ci-gitlab"):
-        vcs_client(_gitserver(auth=_SECRET_REF), lambda: {"token": "fake-token"})
+        vcs_client(_gitserver(), lambda: {"token": "fake-token"})
 
 
 def test_vcs_client_rejects_a_provider_that_has_no_client(monkeypatch: pytest.MonkeyPatch):
@@ -130,7 +129,7 @@ def test_vcs_client_rejects_a_provider_that_has_no_client(monkeypatch: pytest.Mo
     providers ARE available, or the reader cannot tell a typo from a gap."""
     monkeypatch.delitem(clients._BUILDERS, GitProvider.gitlab)
     with pytest.raises(UnsupportedProvider) as err:
-        vcs_client(_gitserver(), lambda: {"token": "tok"})
+        vcs_client(_gitserver(), lambda: _SECRET_DATA)
     message = str(err.value)
     assert "gitlab" in message  # the provider that was asked for
     assert "github" in message  # and the ones that would have worked
@@ -139,12 +138,12 @@ def test_vcs_client_rejects_a_provider_that_has_no_client(monkeypatch: pytest.Mo
 def test_vcs_client_names_the_secret_when_the_token_key_is_missing():
     """A bare KeyError('token') says nothing about which secret is misconfigured;
     the message must name it and the keys it does hold — never their values."""
-    with pytest.raises(ValueError, match="ci-creds") as err:
-        vcs_client(_gitserver(), lambda: {"id_rsa": "-----BEGIN KEY-----", "username": "git"})
+    with pytest.raises(ValueError, match="ci-gitlab") as err:
+        vcs_client(_gitserver(), lambda: {"password": "fake-password", "username": "git"})
     message = str(err.value)
-    assert "id_rsa" in message  # keys are listed
+    assert "password" in message
     assert "username" in message
-    assert "BEGIN KEY" not in message  # values are not
+    assert "fake-password" not in message
 
 
 def test_gitlab_client_satisfies_protocol():

@@ -39,9 +39,8 @@ starts: the squash-merge scenario does not run against Gerrit.
 
 Gerrit differs enough to be worth naming: a change is a revision proposed against the target
 branch rather than a pull request from a source branch, landing one needs an approving vote
-and not just a request, and its REST address depends on the `GitServer`: with `secretRef` it
-is `https://<gitHost>:<httpsPort>`; without it, `http://<gitHost>:8080`, which resolves only
-inside the cluster. `KRCI_GIT_API_URL` overrides both.
+and not just a request, and its REST address is `https://<gitHost>:<httpsPort>`.
+`KRCI_GIT_API_URL` overrides it.
 
 The suite is environment-neutral: no cluster names, hosts or namespaces are hardcoded.
 Everything comes from configuration you provision per environment. Self-signed certificates
@@ -112,21 +111,16 @@ URL-encoded path. GitHub and Bitbucket address repos as `<owner>/<repo>` and tak
 
 ### Git credentials
 
-The suite reads the Git credentials from the Secret the `GitServer` names, on each REST request
-to the Git provider (HTTPS; Gerrit without `secretRef`: in-cluster HTTP). `KRCI_GIT_API_URL`
-sets the scheme when given.
+The suite reads the Git credentials from the Secret the `GitServer` names in `secretRef`, on
+each REST request to the Git provider (HTTPS). `KRCI_GIT_API_URL` sets the scheme when given.
+The Secret needs the keys `username` and `token`.
 
-| `GitServer` field  | Secret keys the suite needs                                   |
-|--------------------|---------------------------------------------------------------|
-| `secretRef`        | `username`, `token`                                           |
-| `nameSshKeySecret` | `token` (not Gerrit)                                          |
-
-With either field, Gerrit reads `user`, `password` from `gerrit-ciuser-password` and sends
-those on REST requests.
+Gerrit reads `user`, `password` from `gerrit-ciuser-password` and sends those on REST
+requests.
 
 ### GitHub App GitServer
 
-`KRCI_GIT_SERVER` names a GitServer with `secretRef`; `KRCI_GIT_GROUP` is the App's owner.
+`KRCI_GIT_SERVER` names the GitHub App GitServer; `KRCI_GIT_GROUP` is the App's owner.
 
 | Owner | Repositories | Suites |
 |---|---|---|

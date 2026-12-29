@@ -1,5 +1,5 @@
-"""Unit tests for the Git credentials of a GitServer: the secret named by the field in
-use (secretRef or nameSshKeySecret) and the client built from it."""
+"""Unit tests for the Git credentials of a GitServer: the secret named by secretRef and
+the client built from it."""
 
 from typing import cast
 
@@ -11,11 +11,8 @@ from krci_testkit.git_servers import git_credentials
 from krci_testkit.models import GitServer
 from tests.unit.vcs_mock import Recorder
 
-_SECRET_REF = {"secretRef": {"name": "ci-github-app"}}
-_LEGACY = {"nameSshKeySecret": "ci-github", "sshPort": 22}
 
-
-def _git_server(secret_field: dict) -> GitServer:
+def _git_server(*, secret_ref: bool = True) -> GitServer:
     return GitServer.model_validate(
         {
             "apiVersion": "v2.edp.epam.com/v1",
@@ -25,7 +22,7 @@ def _git_server(secret_field: dict) -> GitServer:
                 "gitHost": "github.com",
                 "gitProvider": "github",
                 "httpsPort": 443,
-                **secret_field,
+                **({"secretRef": {"name": "ci-github-app"}} if secret_ref else {}),
             },
         }
     )
@@ -54,32 +51,25 @@ def _sent(recorder: Recorder) -> list[str]:
     return [request.headers["Authorization"] for request in recorder.requests]
 
 
-@pytest.mark.parametrize(
-    ("secret_field", "secret_name"),
-    [(_SECRET_REF, "ci-github-app"), (_LEGACY, "ci-github")],
-    ids=["secretRef", "nameSshKeySecret"],
-)
-def test_client_sends_the_token_of_the_secret_named_by_the_field_in_use(
-    secret_field: dict, secret_name: str
-):
-    secrets = _Secrets(**{secret_name: {"username": "x-access-token", "token": "tok-1"}})
+def test_client_sends_the_token_of_the_secret_named_by_secret_ref():
+    secrets = _Secrets(**{"ci-github-app": {"username": "x-access-token", "token": "tok-1"}})
     recorder = Recorder({("GET", "/repos/grp/app"): [(200, {})] * 2})
-    client = _client(_git_server(secret_field), secrets, recorder)
+    client = _client(_git_server(), secrets, recorder)
 
     client.repo_exists("grp/app")
-    secrets.data[secret_name]["token"] = "tok-2"
+    secrets.data["ci-github-app"]["token"] = "tok-2"
     client.repo_exists("grp/app")
 
     assert _sent(recorder) == ["Bearer tok-1", "Bearer tok-2"]
 
 
 @pytest.mark.parametrize("missing", ["username", "token"])
-def test_secret_ref_secret_needs_username_and_token(missing: str):
+def test_secret_needs_username_and_token(missing: str):
     data = {"username": "x-access-token", "token": "tok"}
     del data[missing]
 
     with pytest.raises(MissingCredential, match=f"no '{missing}' key.*ci-github-app"):
-        _client(_git_server(_SECRET_REF), _Secrets(**{"ci-github-app": data}), Recorder({}))
+        _client(_git_server(), _Secrets(**{"ci-github-app": data}), Recorder({}))
 
 
 def test_app_installation_token_passes_the_ping():
@@ -92,14 +82,14 @@ def test_app_installation_token_passes_the_ping():
         }
     )
 
-    client = _client(_git_server(_SECRET_REF), secrets, recorder)
+    client = _client(_git_server(), secrets, recorder)
 
     assert client.ping() == "app installation, 4 repositories"
 
 
 @pytest.mark.parametrize("status", [401, 403])
 def test_a_refused_token_fails_the_ping(status: int):
-    secrets = _Secrets(**{"ci-github": {"token": "tok"}})
+    secrets = _Secrets(**{"ci-github-app": {"username": "x-access-token", "token": "tok"}})
     recorder = Recorder(
         {
             ("GET", "/user"): [(status, {})],
@@ -108,15 +98,9 @@ def test_a_refused_token_fails_the_ping(status: int):
     )
 
     with pytest.raises(Exception, match=f"Client error '{status}"):
-        _client(_git_server(_LEGACY), secrets, recorder).ping()
+        _client(_git_server(), secrets, recorder).ping()
 
 
-def test_legacy_secret_needs_no_username():
-    client = _client(_git_server(_LEGACY), _Secrets(**{"ci-github": {"token": "t"}}), Recorder({}))
-
-    assert isinstance(client, VCSProvider)
-
-
-def test_git_server_that_names_no_secret_is_refused():
-    with pytest.raises(MissingCredential, match="neither secretRef nor nameSshKeySecret"):
-        _client(_git_server({}), _Secrets(), Recorder({}))
+def test_git_server_without_secret_ref_is_refused():
+    with pytest.raises(MissingCredential, match="GitServer/github names no secretRef"):
+        _client(_git_server(secret_ref=False), _Secrets(), Recorder({}))

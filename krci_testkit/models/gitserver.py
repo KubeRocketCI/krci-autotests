@@ -21,32 +21,32 @@ class SecretRef(BaseModel):
 
 
 class Spec(BaseModel):
-    gitHost: str
+    gitHost: str = Field(
+        ...,
+        description='GitHost is the host name of the Git server, without a scheme, a path or credentials. Example: git.example.com.\nWith gitProvider bitbucket it must be bitbucket.org.\nIf the value breaks a rule, the GitServer status has an error and the operator does not connect to the Git server.',
+    )
     gitProvider: GitProvider = Field(
         default=GitProvider.github,
         description='GitProvider is a git provider type. It can be gerrit, gitlab, github or bitbucket. Default value is github.',
     )
-    gitUser: str = Field(
-        default='git',
-        description='GitUser is a user name for git server.\nNot used with secretRef.',
+    gitUser: str | None = Field(
+        default=None, description='GitUser is not used, removed in 3.19.'
     )
     httpsPort: int
-    nameSshKeySecret: constr(min_length=1) | None = Field(
+    nameSshKeySecret: str | None = Field(
         default=None,
-        description="NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.\nGit operations use SSH only, with the user from gitUser.\nNot supported with gitProvider github: use secretRef.\nExactly one of secretRef and nameSshKeySecret must be set.\nRequired keys:\n  - token: Git provider access token, used as the API token\n  - id_rsa: SSH private key for Git operations\n  - secretString: Webhook secret for validating webhook requests\nFor Gerrit provider, only id_rsa key is required and used.\nThe operator verifies the server's host key against its ssh-known-hosts ConfigMap;\nhosts other than github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.",
-        examples=['my-git-credentials'],
+        description='NameSshKeySecret is not used, removed in 3.19. Use secretRef.',
     )
     secretRef: SecretRef | None = Field(
         default=None,
-        description='SecretRef references the GitServer secret in the namespace of the GitServer.\nGit operations use HTTPS only; the id_rsa key is ignored.\nNot supported with gitProvider gerrit: use nameSshKeySecret.\nExactly one of secretRef and nameSshKeySecret must be set.\nRequired keys:\n  - token: Git provider access token, used as the HTTPS Git password and the API token\n  - username: Git user for HTTPS\n  - secretString: Webhook secret for validating webhook requests',
+        description='SecretRef references the GitServer secret in the namespace of the GitServer.\nGit operations use HTTPS only.\nA GitServer needs secretRef: without it, its status has an error that gives the correction.\nRequired keys:\n  - token: Git provider access token, used as the HTTPS Git password and the API token\n  - username: Git user for HTTPS\n  - secretString: Webhook secret for validating webhook requests',
     )
     skipWebhookSSLVerification: bool | None = Field(
         default=None,
         description='SkipWebhookSSLVerification is a flag to skip webhook tls verification.',
     )
     sshPort: int | None = Field(
-        default=None,
-        description='SshPort is the SSH port of the git server.\nNot used with secretRef.\nDefault with nameSshKeySecret for gitlab and bitbucket: 22.',
+        default=None, description='SshPort is not used, removed in 3.19.'
     )
     tektonDisabled: bool | None = Field(
         default=None,

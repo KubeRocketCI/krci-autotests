@@ -86,12 +86,6 @@ class BinaryContentUnsupported(Exception):
     silently missing its gradle wrapper would fail much later and far away."""
 
 
-def in_cluster_api_url(host: str) -> str:
-    """The REST endpoint of a GitServer without secretRef, reachable only from inside
-    the cluster: the platform image serves the API on its own HTTP port."""
-    return f"http://{host}:8080"
-
-
 def _basic(user: str, password: str) -> str:
     return f"Basic {base64.b64encode(f'{user}:{password}'.encode()).decode()}"
 
