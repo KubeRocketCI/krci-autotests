@@ -61,9 +61,7 @@ def test_submit_change_creates_branch_commit_and_pr():
     pr_body = json.loads(rec.requests[3].content)
     assert pr_body["source"]["branch"]["name"] == "chg-1"
     assert pr_body["destination"]["branch"]["name"] == "main"
-    # Platform convention (codebase-operator BasicTokenAuthProvider): the secret's
-    # token is a pre-encoded user:app_password, sent verbatim after "Basic ".
-    assert rec.requests[0].headers["Authorization"] == "Basic tok"
+    assert [r.headers["Authorization"] for r in rec.requests] == ["Bearer tok"] * 4
 
 
 def test_submit_change_rejects_file_colliding_with_reserved_src_field():
@@ -241,14 +239,21 @@ def test_vcs_client_builds_bitbucket_from_gitserver():
             "spec": {
                 "gitHost": "bitbucket.org",
                 "gitProvider": "bitbucket",
-                "gitUser": "git",
                 "httpsPort": 443,
-                "nameSshKeySecret": "ci-bitbucket",
-                "sshPort": 22,
+                "secretRef": {"name": "ci-bitbucket"},
             },
         }
     )
-    assert isinstance(vcs_client(gs, lambda: {"token": "tok"}), BitbucketClient)
+    rec = Recorder({("GET", "/2.0/repositories/grp/app"): [(200, {})]})
+    client = vcs_client(
+        gs,
+        lambda: {"username": "x-bitbucket-api-token-auth", "token": "tok"},
+        transport=rec.transport,
+    )
+
+    assert isinstance(client, BitbucketClient)
+    client.repo_exists("/grp/app")
+    assert rec.requests[0].headers["Authorization"] == "Bearer tok"
 
 
 def test_comment_change_posts_pr_comment():

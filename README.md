@@ -142,6 +142,12 @@ pipeline `githubAcl` filter must allow the App as author.
 - The start API test skips on a Portal older than contract `4.12.0`. It needs edp-tekton
   0.31.0 or later.
 
+### Bitbucket GitServer
+
+- Secret `token`: the raw Atlassian API token. `username`: `x-bitbucket-api-token-auth`.
+- Token scopes, in addition to the platform's: `read:user:bitbucket` (`make preflight`),
+  `delete:repository:bitbucket` (test repository cleanup).
+
 ### Portal token
 
 Any ServiceAccount token the portal accepts, e.g.
