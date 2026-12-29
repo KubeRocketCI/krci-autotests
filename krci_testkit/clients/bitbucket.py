@@ -1,10 +1,8 @@
 """Bitbucket Cloud provider client — the ONLY module that speaks the Bitbucket 2.0 API.
 
 A Bitbucket pull request is a "change". Cloud only (api.bitbucket.org/2.0);
-Server/Data Center is out of scope. Auth follows
-the platform convention (codebase-operator BasicTokenAuthProvider): the GitServer
-secret's token is a pre-encoded user:app_password sent as "Basic <token>". Live
-validation requires a Bitbucket-connected cluster; translation is unit-tested.
+Server/Data Center is out of scope. The GitServer secret's `token` is a raw
+Atlassian API token.
 """
 
 import logging
@@ -87,7 +85,7 @@ class BitbucketClient:
         self._http = http_client(
             base_url,
             {},
-            auth=HeaderAuth("Authorization", lambda: f"Basic {current(token)}"),
+            auth=HeaderAuth("Authorization", lambda: f"Bearer {current(token)}"),
             verify=verify,
             transport=transport,
             request_timeout=request_timeout,
