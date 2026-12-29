@@ -7,7 +7,7 @@ from typing import Protocol, TypedDict, Unpack
 import httpx
 
 from krci_testkit.clients.bitbucket import BitbucketClient
-from krci_testkit.clients.gerrit import GerritClient, in_cluster_api_url
+from krci_testkit.clients.gerrit import GerritClient
 from krci_testkit.clients.github import GitHubClient
 from krci_testkit.clients.gitlab import GitLabClient
 from krci_testkit.clients.protocol import (
@@ -19,20 +19,16 @@ from krci_testkit.clients.protocol import (
     UnsupportedMergeStrategy,
     VCSProvider,
 )
-from krci_testkit.models import GitProvider, GitServer, name_of
+from krci_testkit.models import GitProvider, GitServer, https_authority_of, name_of
 
 # Maps a credential key to the function that reads its current value.
 type _CredentialReader = Callable[[str], Callable[[], str]]
 
 # Credential secrets a provider needs BEYOND the one its GitServer names. Gerrit REST
 # authenticates with the HTTP password of the CI user, which the platform keeps in a
-# secret of its own, whichever field the GitServer uses.
+# secret of its own.
 _EXTRA_CREDENTIAL_SECRETS: dict[GitProvider, tuple[str, ...]] = {
     GitProvider.gerrit: ("gerrit-ciuser-password",),
-}
-
-_SECRET_REF_API_URLS: dict[GitProvider, Callable[[str], str]] = {
-    GitProvider.gerrit: lambda host: f"https://{host}",
 }
 
 
@@ -47,16 +43,13 @@ class MissingCredential(ValueError):
 def credential_secrets(git_server: GitServer) -> list[str]:
     """Every secret the provider's client needs, in read order (later wins).
 
-    The first is the one the GitServer names in secretRef or nameSshKeySecret.
+    The first is the one the GitServer names in secretRef.
     Returned rather than read here so this package keeps knowing WHICH secrets a
     provider needs without also depending on how the cluster is read."""
     spec = git_server.spec
-    named = spec.secretRef.name if spec.secretRef else spec.nameSshKeySecret
-    if named is None:
-        raise MissingCredential(
-            f"GitServer/{name_of(git_server)} names neither secretRef nor nameSshKeySecret"
-        )
-    return [named, *_EXTRA_CREDENTIAL_SECRETS.get(spec.gitProvider, ())]
+    if spec.secretRef is None:
+        raise MissingCredential(f"GitServer/{name_of(git_server)} names no secretRef")
+    return [spec.secretRef.name, *_EXTRA_CREDENTIAL_SECRETS.get(spec.gitProvider, ())]
 
 
 class ClientBuilder(Protocol):
@@ -66,8 +59,8 @@ class ClientBuilder(Protocol):
     conform to: a mismatched keyword is a pyright error at registration, not a
     generic TypeError on the first vcs_client() call in a live run.
 
-    api_url is the endpoint vcs_client resolved, or None to derive one from the
-    GitServer's host."""
+    api_url is the caller's override, or None to derive one from the GitServer's
+    host."""
 
     def __call__(
         self,
@@ -119,7 +112,7 @@ def _gerrit(
     host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
     return GerritClient(
-        api_url or in_cluster_api_url(host),
+        api_url or f"https://{host}",
         credential("user"),
         credential("password"),
         **kw,
@@ -147,12 +140,12 @@ def vcs_client(
     request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
     transport: httpx.BaseTransport | None = None,
 ) -> VCSProvider:
-    """The provider client of a GitServer. REST calls use HTTPS; Gerrit without
-    secretRef uses in-cluster HTTP. api_url overrides the derived endpoint.
+    """The provider client of a GitServer. REST calls use HTTPS. api_url overrides the
+    derived endpoint.
 
     read_credentials returns the current data of the GitServer's secrets; the client
-    calls it on each request. A missing key raises here, before the first request. A
-    GitServer with secretRef needs `username` and `token` in that secret."""
+    calls it on each request. A missing key raises here, before the first request. The
+    secretRef secret needs `username` and `token`."""
     spec = git_server.spec
     available = sorted(p.value for p in _BUILDERS)
     git_provider = spec.gitProvider
@@ -162,8 +155,7 @@ def vcs_client(
         raise UnsupportedProvider(
             f"no provider client for '{git_provider.value}' (available: {available})"
         ) from exc
-    port = int(spec.httpsPort or 443)
-    host = spec.gitHost if port == 443 else f"{spec.gitHost}:{port}"
+    host = https_authority_of(git_server)
     secrets = credential_secrets(git_server)
 
     def credential(key: str) -> Callable[[], str]:
@@ -181,12 +173,9 @@ def vcs_client(
         read()
         return read
 
-    if spec.secretRef:
-        # The secretRef Secret contract, including keys that REST calls do not send.
-        for required in ("username", "token"):
-            credential(required)
-        if not api_url and (derive := _SECRET_REF_API_URLS.get(git_provider)):
-            api_url = derive(host)
+    # The secretRef Secret contract, including keys that REST calls do not send.
+    for required in ("username", "token"):
+        credential(required)
     return builder(
         host,
         api_url,

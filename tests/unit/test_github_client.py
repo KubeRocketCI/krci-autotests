@@ -300,14 +300,13 @@ def test_vcs_client_builds_github_from_gitserver():
             "spec": {
                 "gitHost": "github.com",
                 "gitProvider": "github",
-                "gitUser": "git",
                 "httpsPort": 443,
-                "nameSshKeySecret": "ci-github",
-                "sshPort": 22,
+                "secretRef": {"name": "ci-github"},
             },
         }
     )
-    assert isinstance(vcs_client(gs, lambda: {"token": "tok"}), GitHubClient)
+    credentials = {"username": "x-access-token", "token": "tok"}
+    assert isinstance(vcs_client(gs, lambda: credentials), GitHubClient)
 
 
 def test_comment_change_posts_issue_comment():
