@@ -9,7 +9,7 @@ from krci_testkit.clients import MissingCredential, VCSProvider, vcs_client
 from krci_testkit.clusters import Cluster
 from krci_testkit.git_servers import git_credentials
 from krci_testkit.models import GitServer
-from tests.unit.vcs_mock import Recorder
+from tests.unit.vcs_mock import Recorder, raising_frame
 
 
 def _git_server(*, secret_ref: bool = True) -> GitServer:
@@ -61,6 +61,27 @@ def test_client_sends_the_token_of_the_secret_named_by_secret_ref():
     client.repo_exists("grp/app")
 
     assert _sent(recorder) == ["Bearer tok-1", "Bearer tok-2"]
+
+
+def test_white_space_around_the_token_is_not_sent():
+    data = {"username": "x-access-token", "token": " fake-token\r\n"}
+    secrets = _Secrets(**{"ci-github-app": data})
+    recorder = Recorder({("GET", "/repos/grp/app"): [(200, {})]})
+
+    _client(_git_server(), secrets, recorder).repo_exists("grp/app")
+
+    assert _sent(recorder) == ["Bearer fake-token"]
+
+
+@pytest.mark.parametrize("token", ["fake\ntoken", "fake\x00token", "fake\u2019token"])
+def test_a_token_that_no_header_can_carry_is_refused_without_its_value(token: str):
+    secrets = _Secrets(**{"ci-github-app": {"username": "x-access-token", "token": token}})
+    client = _client(_git_server(), secrets, Recorder({}))
+
+    with pytest.raises(ValueError, match="the Authorization header cannot carry") as refused:
+        client.repo_exists("grp/app")
+
+    assert "fake" not in raising_frame(refused)
 
 
 @pytest.mark.parametrize("missing", ["username", "token"])
