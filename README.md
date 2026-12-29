@@ -113,6 +113,7 @@ URL-encoded path. GitHub and Bitbucket address repos as `<owner>/<repo>` and tak
 
 The suite reads the Git credentials from the Secret the `GitServer` names in `secretRef`, on
 each REST request to the Git provider (HTTPS). `KRCI_GIT_API_URL` sets the scheme when given.
+A listing stops with an error when its next page is on another scheme, host or port.
 The Secret needs the keys `username` and `token`.
 
 Gerrit reads `user`, `password` from `gerrit-ciuser-password` and sends those on REST

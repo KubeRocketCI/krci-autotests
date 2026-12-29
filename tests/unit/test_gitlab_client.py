@@ -117,6 +117,14 @@ def test_gitlab_client_sends_the_token_of_the_named_secret():
     assert rec.requests[0].headers["PRIVATE-TOKEN"] == "fake-token"
 
 
+def test_white_space_around_the_gitlab_token_is_not_sent():
+    rec = Recorder({("GET", "/api/v4/version"): [(200, {"version": "18.0.0"})]})
+
+    GitLabClient("https://gitlab.example.com", "fake-token\n", transport=rec.transport).ping()
+
+    assert rec.requests[0].headers["PRIVATE-TOKEN"] == "fake-token"
+
+
 def test_gitlab_secret_without_username_is_refused():
     with pytest.raises(MissingCredential, match="no 'username' key.*ci-gitlab"):
         vcs_client(_gitserver(), lambda: {"token": "fake-token"})

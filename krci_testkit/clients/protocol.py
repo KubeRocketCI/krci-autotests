@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 import httpx
 
+from krci_testkit.credentials import fits_a_header
 from krci_testkit.platform import CIStatus
 from krci_testkit.waits import wait_for
 
@@ -39,6 +40,10 @@ class UnsupportedMergeStrategy(Exception):
     a green test asserting something it never exercised."""
 
 
+class ForeignPageAddress(Exception):
+    """A listing names a next page outside the API of its client."""
+
+
 class MergeStrategy(StrEnum):
     """Neutral merge strategies. Clients translate to their native mechanics, or
     raise UnsupportedMergeStrategy — they never substitute (GitHub, for example,
@@ -61,7 +66,7 @@ type Credential = str | Callable[[], str]
 
 
 def current(credential: Credential) -> str:
-    return credential() if callable(credential) else credential
+    return (credential() if callable(credential) else credential).strip()
 
 
 class HeaderAuth(httpx.Auth):
@@ -72,7 +77,12 @@ class HeaderAuth(httpx.Auth):
         self._value = value
 
     def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response]:
-        request.headers[self._header] = self._value()
+        value = self._value()
+        if not fits_a_header(value):
+            raise ValueError(
+                f"the Git credential has a character that the {self._header} header cannot carry"
+            )
+        request.headers[self._header] = value
         yield request
 
 
@@ -122,6 +132,12 @@ def normalize_ci_state(raw: object, native: dict[str, CIStatus]) -> CIStatus:
 Request = tuple[str, dict[str, str | int] | None]
 
 
+def _origin(url: httpx.URL) -> str:
+    """Scheme, host and port. The default port of the scheme is left out, and so are
+    the user info, the path and the query."""
+    return f"{url.scheme}://{url.netloc.decode('ascii')}"
+
+
 def paginate(
     client: httpx.Client,
     first: Request,
@@ -137,11 +153,26 @@ def paginate(
 
     next_request returns the FULL next request rather than a bare URL, because the
     providers page differently — GitLab re-requests the same path with a new page
-    number, Bitbucket hands back an absolute URL with the cursor baked in."""
+    number, Bitbucket hands back an absolute URL with the cursor baked in.
+
+    Raises ForeignPageAddress for a next page outside the scheme, host and port of
+    the client's base URL."""
+    api = _origin(client.base_url)
     request: Request | None = first
     for _ in range(_MAX_PAGES):
-        url, params = request  # pyright: ignore[reportOptionalIterable]
-        resp = client.get(url, params=params)
+        url, params = request
+        try:
+            page = client.build_request("GET", url, params=params)
+        except httpx.InvalidURL:
+            # The error of httpx can quote a part of the address.
+            raise ForeignPageAddress(
+                f"refused a next page address that is not valid: the credential goes only to {api}"
+            ) from None
+        if _origin(page.url) != api:
+            raise ForeignPageAddress(
+                f"refused the next page on {_origin(page.url)}: the credential goes only to {api}"
+            )
+        resp = client.send(page)
         resp.raise_for_status()
         yield from items(resp)
         request = next_request(resp)

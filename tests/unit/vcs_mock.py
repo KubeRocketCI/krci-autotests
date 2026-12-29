@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import httpx
+    import pytest
 
 type Script = dict[tuple[str, str], list[tuple[int, Any] | tuple[int, Any, dict[str, str]]]]
 
@@ -61,6 +62,11 @@ class GerritRecorder(Recorder):
             return httpx.Response(status, headers=headers)
         guarded = b")]}'\n" + json.dumps(body).encode()
         return httpx.Response(status, content=guarded, headers=headers)
+
+
+def raising_frame(error: pytest.ExceptionInfo[BaseException]) -> str:
+    """The last frame of a traceback as a failed test prints it, arguments included."""
+    return str(error.getrepr(funcargs=True, style="long")).rsplit("\n_ _ ", 1)[-1]
 
 
 def raw_transport(content: bytes, *, expect_path: str, status: int = 200):

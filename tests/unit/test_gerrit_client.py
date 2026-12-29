@@ -345,6 +345,14 @@ def test_basic_auth_header_is_sent_on_the_authenticated_prefix():
     assert rec.requests[0].headers["Authorization"] == f"Basic {expected}"
 
 
+@pytest.mark.parametrize(("password", "sent"), [("pw\n", "pw"), ("p\tw\u2019", "p\tw\u2019")])
+def test_a_gerrit_password_is_sent_without_the_white_space_around_it(password: str, sent: str):
+    rec = GerritRecorder({("GET", "/a/config/server/version"): [(200, "3.14.2")]})
+    GerritClient("https://gerrit.example.com", "edp-ci", password, transport=rec.transport).ping()
+    expected = base64.b64encode(f"edp-ci:{sent}".encode()).decode()
+    assert rec.requests[0].headers["Authorization"] == f"Basic {expected}"
+
+
 @pytest.mark.parametrize(("status", "exists"), [(200, True), (404, False)])
 def test_tag_exists_reads_a_tag_whose_name_has_a_slash(status: int, exists: bool):
     rec = GerritRecorder({("GET", "/a/projects/grp/app/tags/build/0.1.0"): [(status, {})]})

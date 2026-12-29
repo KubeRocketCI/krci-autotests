@@ -7,13 +7,29 @@ pytest ini options (see tests/conftest.py); this object holds target facts only.
 """
 
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import SecretStr
+from pydantic import AfterValidator, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from krci_testkit.credentials import fits_a_header
+
+
+def _header_token(token: SecretStr) -> SecretStr:
+    value = token.get_secret_value().strip()
+    if not fits_a_header(value):
+        raise ValueError("the token has a character that a request header cannot carry")
+    return SecretStr(value)
+
+
+type _HeaderToken = Annotated[SecretStr, AfterValidator(_header_token)]
 
 
 class KrciConfig(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="KRCI_", env_file=".env", extra="ignore")
+    # hide_input_in_errors: a validation error quotes its input, the tokens included.
+    model_config = SettingsConfigDict(
+        env_prefix="KRCI_", env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
 
     kube_context: str | None = None  # None → kubeconfig current-context or in-cluster
     namespace: str  # platform namespace holding KRCI CRs
@@ -21,7 +37,7 @@ class KrciConfig(BaseSettings):
     # have to invent them. Both are read through krci_testkit.auth, which raises a
     # named error when a test needs one that is unset.
     portal_url: str | None = None
-    portal_token: SecretStr | None = None  # ServiceAccount token (the only auth strategy)
+    portal_token: _HeaderToken | None = None  # ServiceAccount token (the only auth strategy)
     # Existing Project the Portal scenarios that start runs create their Branch on.
     portal_project: str | None = None
     portal_second_project: str | None = None
@@ -42,7 +58,7 @@ class KrciConfig(BaseSettings):
     git_api_url: str | None = None
     # Optional token for fetching template tarballs from api.github.com: anonymous
     # calls are capped at ~60/hour/IP, which an import sweep over the catalog exceeds.
-    github_token: SecretStr | None = None
+    github_token: _HeaderToken | None = None
     verify_ssl: bool = True
     ca_bundle: Path | None = None
 

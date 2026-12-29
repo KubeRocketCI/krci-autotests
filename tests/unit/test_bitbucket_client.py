@@ -8,6 +8,7 @@ from krci_testkit.clients import bitbucket
 from krci_testkit.clients.bitbucket import BitbucketClient
 from krci_testkit.clients.protocol import (
     Change,
+    ForeignPageAddress,
     MergeStrategy,
     UnsupportedMergeStrategy,
     VCSProvider,
@@ -126,6 +127,29 @@ def test_change_statuses_walks_all_pages_via_next_url():
     )
     statuses = _client(rec).change_statuses("/grp/app", Change(id="7", source_branch="b", url="u"))
     assert {s.name for s in statuses} == {"page1", "page2"}
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["https://other.invalid", "https://api.bitbucket.test:8443", "http://api.bitbucket.test"],
+)
+def test_change_statuses_refuses_a_next_page_outside_the_api(origin: str):
+    repo = "/2.0/repositories/grp/app"
+    statuses = f"{repo}/commit/head-sha/statuses"
+    rec = Recorder(
+        {
+            ("GET", f"{repo}/pullrequests/7"): [
+                (200, {"source": {"commit": {"hash": "head-sha"}}})
+            ],
+            ("GET", statuses): [
+                (200, {"values": [], "next": f"{origin}{statuses}?page=2"}),
+                (200, {"values": []}),
+            ],
+        }
+    )
+    with pytest.raises(ForeignPageAddress):
+        _client(rec).change_statuses("/grp/app", Change(id="7", source_branch="b", url="u"))
+    assert [r.url.path for r in rec.requests] == [f"{repo}/pullrequests/7", statuses]
 
 
 def test_merge_change_rejects_unknown_strategy():

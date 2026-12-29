@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from krci_testkit.config import load_config
+from tests.unit.vcs_mock import raising_frame
 
 
 @pytest.fixture(autouse=True)
@@ -14,6 +15,14 @@ def _isolated_env(monkeypatch: pytest.MonkeyPatch):
     for key in list(os.environ):
         if key.startswith("KRCI_"):
             monkeypatch.delenv(key)
+
+
+@pytest.fixture
+def _required_env(_isolated_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("KRCI_NAMESPACE", "plat")
+    monkeypatch.setenv("KRCI_GIT_GROUP", "grp")
+    monkeypatch.setenv("KRCI_GIT_SERVER", "gitlab")
 
 
 def test_env_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -29,13 +38,10 @@ def test_env_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     assert cfg.kube_context is None  # in-cluster / current-context default
 
 
-def test_portal_is_optional(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+@pytest.mark.usefixtures("_required_env")
+def test_portal_is_optional():
     """An API-only run must load without portal facts: requiring them would force
     every such run to invent a URL that nothing reads."""
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("KRCI_NAMESPACE", "plat")
-    monkeypatch.setenv("KRCI_GIT_GROUP", "grp")
-    monkeypatch.setenv("KRCI_GIT_SERVER", "gitlab")
     cfg = load_config()
     assert cfg.portal_url is None
     assert cfg.portal_token is None
@@ -64,3 +70,37 @@ def test_git_server_is_required(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     monkeypatch.setenv("KRCI_GIT_GROUP", "grp")
     with pytest.raises(Exception, match="git_server"):
         load_config()
+
+
+@pytest.mark.usefixtures("_required_env")
+@pytest.mark.parametrize("field", ["portal_token", "github_token"])
+def test_white_space_around_a_token_is_dropped(monkeypatch: pytest.MonkeyPatch, field: str):
+    monkeypatch.setenv(f"KRCI_{field.upper()}", " fake-token\n")
+
+    assert getattr(load_config(), field).get_secret_value() == "fake-token"
+
+
+@pytest.mark.usefixtures("_required_env")
+@pytest.mark.parametrize("field", ["portal_token", "github_token"])
+@pytest.mark.parametrize("token", ["fake\ntoken", "fake\u2019token"])
+def test_a_token_that_no_header_can_carry_is_refused_without_its_value(
+    monkeypatch: pytest.MonkeyPatch, field: str, token: str
+):
+    monkeypatch.setenv(f"KRCI_{field.upper()}", token)
+
+    with pytest.raises(ValueError, match=field) as refused:
+        load_config()
+
+    assert "fake" not in raising_frame(refused)
+
+
+def test_a_missing_variable_is_reported_without_the_tokens(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("KRCI_PORTAL_TOKEN", "fake-token")
+
+    with pytest.raises(ValueError, match="git_server") as refused:
+        load_config()
+
+    assert "fake-token" not in raising_frame(refused)

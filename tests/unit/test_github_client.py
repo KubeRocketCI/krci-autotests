@@ -7,6 +7,7 @@ import pytest
 from krci_testkit.clients.github import GitHubClient
 from krci_testkit.clients.protocol import (
     Change,
+    ForeignPageAddress,
     MergeStrategy,
     UnsupportedMergeStrategy,
     VCSProvider,
@@ -113,6 +114,25 @@ def test_change_statuses_walks_all_pages_via_link_header():
     )
     statuses = _client(rec).change_statuses("/grp/app", Change(id="7", source_branch="b", url="u"))
     assert {s.name for s in statuses} == {"page1", "page2"}
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["https://other.invalid", "https://api.github.test:8443", "http://api.github.test"],
+)
+def test_change_statuses_refuses_a_next_page_outside_the_api(origin: str):
+    repo = "/repos/grp/app"
+    statuses = f"{repo}/commits/head-sha/status"
+    link = {"Link": f'<{origin}{statuses}?page=2>; rel="next"'}
+    rec = Recorder(
+        {
+            ("GET", f"{repo}/pulls/7"): [(200, {"head": {"sha": "head-sha"}})],
+            ("GET", statuses): [(200, {"statuses": []}, link), (200, {"statuses": []})],
+        }
+    )
+    with pytest.raises(ForeignPageAddress):
+        _client(rec).change_statuses("/grp/app", Change(id="7", source_branch="b", url="u"))
+    assert [r.url.path for r in rec.requests] == [f"{repo}/pulls/7", statuses]
 
 
 def test_merge_disabled_method_fails_fast_on_405():
