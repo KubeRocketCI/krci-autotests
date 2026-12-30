@@ -261,9 +261,8 @@ def test_vcs_client_builds_bitbucket_from_gitserver():
             "kind": "GitServer",
             "metadata": {"name": "bitbucket"},
             "spec": {
-                "gitHost": "bitbucket.org",
+                "url": "https://bitbucket.org",
                 "gitProvider": "bitbucket",
-                "httpsPort": 443,
                 "secretRef": {"name": "ci-bitbucket"},
             },
         }

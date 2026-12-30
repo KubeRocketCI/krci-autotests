@@ -26,9 +26,8 @@ def _gitserver(provider: str = "gitlab") -> GitServer:
             "kind": "GitServer",
             "metadata": {"name": provider},
             "spec": {
-                "gitHost": "git.example.test",
+                "url": "https://git.example.test",
                 "gitProvider": provider,
-                "httpsPort": 443,
                 "secretRef": {"name": "ci-gitlab"},
             },
         }

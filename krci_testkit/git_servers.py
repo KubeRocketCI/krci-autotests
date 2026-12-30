@@ -10,7 +10,7 @@ they repair.
 from krci_testkit.clients import credential_secrets
 from krci_testkit.clusters import Cluster
 from krci_testkit.errors import NotFound
-from krci_testkit.models import GitServer, https_authority_of
+from krci_testkit.models import GitServer, base_url_of
 
 
 def connected_git_server(cluster: Cluster, name: str) -> GitServer:
@@ -29,7 +29,7 @@ def connected_git_server(cluster: Cluster, name: str) -> GitServer:
 
 
 def repository_url(git_server: GitServer, git_url_path: str) -> str:
-    return f"https://{https_authority_of(git_server)}/{git_url_path.strip('/')}.git"
+    return f"{base_url_of(git_server)}/{git_url_path.strip('/')}.git"
 
 
 def git_credentials(cluster: Cluster, git_server: GitServer) -> dict[str, str]:

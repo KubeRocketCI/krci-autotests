@@ -3,6 +3,7 @@ or tests/utils (CLAUDE.md bans `if provider ==` outside this boundary)."""
 
 from collections.abc import Callable, Mapping
 from typing import Protocol, TypedDict, Unpack
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -19,7 +20,7 @@ from krci_testkit.clients.protocol import (
     UnsupportedMergeStrategy,
     VCSProvider,
 )
-from krci_testkit.models import GitProvider, GitServer, https_authority_of, name_of
+from krci_testkit.models import GitProvider, GitServer, base_url_of, name_of
 
 # Maps a credential key to the function that reads its current value.
 type _CredentialReader = Callable[[str], Callable[[], str]]
@@ -59,12 +60,12 @@ class ClientBuilder(Protocol):
     conform to: a mismatched keyword is a pyright error at registration, not a
     generic TypeError on the first vcs_client() call in a live run.
 
-    api_url is the caller's override, or None to derive one from the GitServer's
-    host."""
+    url is the GitServer's spec.url. api_url is the caller's override, or None to
+    derive one from url."""
 
     def __call__(
         self,
-        host: str,
+        url: str,
         api_url: str | None,
         credential: _CredentialReader,
         *,
@@ -88,31 +89,31 @@ class _BuilderKwargs(TypedDict):
 
 
 def _gitlab(
-    host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
+    url: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
-    return GitLabClient(api_url or f"https://{host}", credential("token"), **kw)
+    return GitLabClient(api_url or url, credential("token"), **kw)
 
 
 def _github(
-    host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
+    url: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
-    base = "https://api.github.com" if host == "github.com" else f"https://{host}/api/v3"
+    base = "https://api.github.com" if urlsplit(url).hostname == "github.com" else f"{url}/api/v3"
     return GitHubClient(api_url or base, credential("token"), **kw)
 
 
 def _bitbucket(
-    host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
+    url: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
-    # host unused by design: Bitbucket Cloud has one fixed API endpoint
-    # regardless of the GitServer's gitHost (Server/DC is out of scope).
+    # url unused by design: Bitbucket Cloud has one fixed API endpoint
+    # (Server/DC is out of scope).
     return BitbucketClient(api_url or "https://api.bitbucket.org/2.0", credential("token"), **kw)
 
 
 def _gerrit(
-    host: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
+    url: str, api_url: str | None, credential: _CredentialReader, **kw: Unpack[_BuilderKwargs]
 ) -> VCSProvider:
     return GerritClient(
-        api_url or f"https://{host}",
+        api_url or url,
         credential("user"),
         credential("password"),
         **kw,
@@ -155,7 +156,7 @@ def vcs_client(
         raise UnsupportedProvider(
             f"no provider client for '{git_provider.value}' (available: {available})"
         ) from exc
-    host = https_authority_of(git_server)
+    url = base_url_of(git_server)
     secrets = credential_secrets(git_server)
 
     def credential(key: str) -> Callable[[], str]:
@@ -177,7 +178,7 @@ def vcs_client(
     for required in ("username", "token"):
         credential(required)
     return builder(
-        host,
+        url,
         api_url,
         credential,
         verify=verify,

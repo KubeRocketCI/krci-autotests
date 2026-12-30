@@ -14,7 +14,7 @@ def _cluster_with(status: dict) -> Cluster:
     git_server = GitServer.model_validate(
         {
             "metadata": {"name": "github"},
-            "spec": {"gitHost": "github.com", "httpsPort": 443, "secretRef": {"name": "app"}},
+            "spec": {"url": "https://github.com", "secretRef": {"name": "app"}},
             "status": status,
         }
     )
@@ -42,4 +42,4 @@ def test_a_disconnected_server_without_an_error_is_refused():
 def test_a_connected_server_without_an_error_is_returned():
     cluster = _cluster_with({"connected": True, "error": ""})
 
-    assert connected_git_server(cluster, "github").spec.gitHost == "github.com"
+    assert connected_git_server(cluster, "github").spec.url == "https://github.com"

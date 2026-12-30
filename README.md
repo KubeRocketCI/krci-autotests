@@ -39,7 +39,7 @@ starts: the squash-merge scenario does not run against Gerrit.
 
 Gerrit differs enough to be worth naming: a change is a revision proposed against the target
 branch rather than a pull request from a source branch, landing one needs an approving vote
-and not just a request, and its REST address is `https://<gitHost>:<httpsPort>`.
+and not just a request, and its REST address is the `spec.url` of the `GitServer`.
 `KRCI_GIT_API_URL` overrides it.
 
 The suite is environment-neutral: no cluster names, hosts or namespaces are hardcoded.
@@ -49,7 +49,7 @@ are supported via `KRCI_VERIFY_SSL` / `KRCI_CA_BUNDLE`.
 ## Quick start
 
 Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.14 per `.python-version`), a
-running KubeRocketCI cluster, and a kubeconfig context that reaches it.
+running KubeRocketCI cluster (3.18 or later), and a kubeconfig context that reaches it.
 
 ```bash
 make install                      # dependencies + playwright chromium
@@ -103,7 +103,7 @@ variables win over file values. Copy `.env.example` to `.env` to start.
 ### Git group
 
 `KRCI_GIT_GROUP` is a group/org path and nothing else: no scheme, no host (the `GitServer` CR
-carries `gitHost`), no surrounding slashes, no repo name. Each test appends its own uniquely
+carries `spec.url`), no surrounding slashes, no repo name. Each test appends its own uniquely
 named repo, so `mygroup` produces `gitUrlPath: /mygroup/at-helm-a1b2c3`.
 
 Nested groups (`mygroup/subgroup`) work on GitLab, whose API addresses a project by its full
