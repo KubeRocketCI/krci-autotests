@@ -24,16 +24,15 @@ CHANGE = Change(id="42", source_branch="unused", url="u")
 SECRET = "ci-gerrit"
 
 
-def _gitserver(provider: str = "gerrit", *, https_port: int = 443) -> GitServer:
+def _gitserver(provider: str = "gerrit") -> GitServer:
     return GitServer.model_validate(
         {
             "apiVersion": "v2.edp.epam.com/v1",
             "kind": "GitServer",
             "metadata": {"name": provider},
             "spec": {
-                "gitHost": "gerrit.krci",
+                "url": "https://gerrit.example.com",
                 "gitProvider": provider,
-                "httpsPort": https_port,
                 "secretRef": {"name": SECRET},
             },
         }
@@ -308,30 +307,20 @@ def test_vcs_client_names_the_secrets_it_read_when_a_key_is_missing():
     assert "fake-token" not in message
 
 
-def _ping(git_server: GitServer, api_url: str | None = None) -> Any:
+def _ping(api_url: str | None = None) -> Any:
     rec = GerritRecorder({("GET", "/a/config/server/version"): [(200, "3.14.2")]})
-    vcs_client(git_server, lambda: _CREDENTIALS, api_url=api_url, transport=rec.transport).ping()
+    vcs_client(_gitserver(), lambda: _CREDENTIALS, api_url=api_url, transport=rec.transport).ping()
     return rec.requests[0]
 
 
-@pytest.mark.parametrize(
-    ("https_port", "origin"),
-    [(443, "https://gerrit.krci"), (8443, "https://gerrit.krci:8443")],
-)
-def test_the_rest_address_is_the_https_host_of_the_gitserver(https_port: int, origin: str):
-    request = _ping(_gitserver(https_port=https_port))
-
-    assert str(request.url) == f"{origin}/a/config/server/version"
-
-
 def test_an_explicit_api_url_wins_over_the_gitserver():
-    request = _ping(_gitserver(), api_url=BASE)
+    request = _ping(api_url=BASE)
 
     assert str(request.url) == "https://gerrit.example.test/a/config/server/version"
 
 
 def test_gerrit_authenticates_with_the_ci_user_password():
-    request = _ping(_gitserver())
+    request = _ping()
 
     expected = base64.b64encode(b"edp-ci:pw").decode()
     assert request.headers["Authorization"] == f"Basic {expected}"

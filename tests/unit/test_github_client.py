@@ -318,9 +318,8 @@ def test_vcs_client_builds_github_from_gitserver():
             "kind": "GitServer",
             "metadata": {"name": "github"},
             "spec": {
-                "gitHost": "github.com",
+                "url": "https://github.com",
                 "gitProvider": "github",
-                "httpsPort": 443,
                 "secretRef": {"name": "ci-github"},
             },
         }

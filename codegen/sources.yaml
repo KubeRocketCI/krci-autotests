@@ -16,7 +16,7 @@ schemas:
     module: gitserver
     type: crd
     # Commit pin: no published tag carries this schema.
-    url: https://raw.githubusercontent.com/epam/edp-codebase-operator/216abaf76a14f5cf9094d8051146476a9d3f58e2/deploy-templates/crds/v2.edp.epam.com_gitservers.yaml
+    url: https://raw.githubusercontent.com/epam/edp-codebase-operator/23c32eeff145a5d12da32071dac36c38f9f8dc78/deploy-templates/crds/v2.edp.epam.com_gitservers.yaml
     api_version: v2.edp.epam.com/v1
   - kind: PipelineRun
     module: pipelinerun

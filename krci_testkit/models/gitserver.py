@@ -21,9 +21,8 @@ class SecretRef(BaseModel):
 
 
 class Spec(BaseModel):
-    gitHost: str = Field(
-        ...,
-        description='GitHost is the host name of the Git server, without a scheme, a path or credentials. Example: git.example.com.\nWith gitProvider bitbucket it must be bitbucket.org.\nIf the value breaks a rule, the GitServer status has an error and the operator does not connect to the Git server.',
+    gitHost: str | None = Field(
+        default=None, description='GitHost is not used, removed in 3.19. Use url.'
     )
     gitProvider: GitProvider = Field(
         default=GitProvider.github,
@@ -32,7 +31,9 @@ class Spec(BaseModel):
     gitUser: str | None = Field(
         default=None, description='GitUser is not used, removed in 3.19.'
     )
-    httpsPort: int
+    httpsPort: int | None = Field(
+        default=None, description='HttpsPort is not used, removed in 3.19. Use url.'
+    )
     nameSshKeySecret: str | None = Field(
         default=None,
         description='NameSshKeySecret is not used, removed in 3.19. Use secretRef.',
@@ -51,6 +52,11 @@ class Spec(BaseModel):
     tektonDisabled: bool | None = Field(
         default=None,
         description="TektonDisabled disables creation of Tekton EventListener and associated\nIngress/Route resources for this GitServer.\nUse this when the git provider's native CI (e.g. GitLab CI, GitHub Actions)\nis used instead of Tekton, or when webhook endpoints are managed externally.",
+    )
+    url: constr(max_length=512) | None = Field(
+        default=None,
+        description='URL is the address of the Git server: https://host or https://host:port.\nThe host is a DNS name in lower case with at least one letter, an IPv4 address or an IPv6 address in brackets.\nThe port is from 1 to 65535 and not 443.\nNo credentials, path, final slash, query or fragment.\nWith gitProvider bitbucket it is https://bitbucket.org.\nA GitServer needs url: without it, its status has an error that gives the correction.',
+        examples=['https://git.example.com:8443'],
     )
     webhookUrl: str | None = Field(
         default=None,

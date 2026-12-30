@@ -19,9 +19,8 @@ def _git_server(*, secret_ref: bool = True) -> GitServer:
             "kind": "GitServer",
             "metadata": {"name": "github"},
             "spec": {
-                "gitHost": "github.com",
+                "url": "https://github.com",
                 "gitProvider": "github",
-                "httpsPort": 443,
                 **({"secretRef": {"name": "ci-github-app"}} if secret_ref else {}),
             },
         }
