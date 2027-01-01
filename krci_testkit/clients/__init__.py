@@ -20,7 +20,7 @@ from krci_testkit.clients.protocol import (
     UnsupportedMergeStrategy,
     VCSProvider,
 )
-from krci_testkit.models import GitProvider, GitServer, base_url_of, name_of
+from krci_testkit.models import GitProvider, GitServer, name_of
 
 # Maps a credential key to the function that reads its current value.
 type _CredentialReader = Callable[[str], Callable[[], str]]
@@ -48,8 +48,6 @@ def credential_secrets(git_server: GitServer) -> list[str]:
     Returned rather than read here so this package keeps knowing WHICH secrets a
     provider needs without also depending on how the cluster is read."""
     spec = git_server.spec
-    if spec.secretRef is None:
-        raise MissingCredential(f"GitServer/{name_of(git_server)} names no secretRef")
     return [spec.secretRef.name, *_EXTRA_CREDENTIAL_SECRETS.get(spec.gitProvider, ())]
 
 
@@ -156,7 +154,6 @@ def vcs_client(
         raise UnsupportedProvider(
             f"no provider client for '{git_provider.value}' (available: {available})"
         ) from exc
-    url = base_url_of(git_server)
     secrets = credential_secrets(git_server)
 
     def credential(key: str) -> Callable[[], str]:
@@ -178,7 +175,7 @@ def vcs_client(
     for required in ("username", "token"):
         credential(required)
     return builder(
-        url,
+        spec.url,
         api_url,
         credential,
         verify=verify,

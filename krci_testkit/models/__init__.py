@@ -56,17 +56,6 @@ def name_of(model) -> str:
     return meta["name"] if isinstance(meta, dict) else meta.name
 
 
-def base_url_of(git_server: GitServer) -> str:
-    """spec.url as written: the CRD admits only `https://host[:port]`."""
-    url = git_server.spec.url
-    if not url:
-        raise ValueError(
-            f"GitServer/{name_of(git_server)} has no spec.url: set it to "
-            "https://host or https://host:port (platform 3.18 or later)"
-        )
-    return url
-
-
 def git_url_path_of(codebase) -> str:
     """A Codebase's spec.gitUrlPath — one named accessor for the repo path every
     VCS call needs, so the field name lives in one place (same role as name_of)."""
@@ -122,7 +111,6 @@ __all__ = [
     "TriggerTemplate",
     "TriggerType",
     "Versioning",
-    "base_url_of",
     "default_branch_of",
     "git_url_path_of",
     "name_of",
