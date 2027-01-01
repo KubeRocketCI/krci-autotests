@@ -11,7 +11,7 @@ import httpx
 
 from krci_testkit.auth import portal_token_identity
 from krci_testkit.clients import VCSProvider, vcs_client
-from krci_testkit.clusters import Cluster, NotFound
+from krci_testkit.clusters import Cluster
 from krci_testkit.config import KrciConfig, load_config
 from krci_testkit.git_servers import connected_git_server, git_credentials
 from krci_testkit.models import CDPipeline, Codebase, PipelineRun, Stage, name_of
@@ -63,7 +63,7 @@ def main() -> int:
             failures.extend(repository_failures(client, cfg))
         except Exception as exc:  # noqa: BLE001
             failures.append(f"vcs API check failed: {exc}")
-    except NotFound as exc:
+    except Exception as exc:  # noqa: BLE001
         failures.append(f"gitserver selection failed: {exc}")
 
     unreadable = cluster.unreadable_kinds([Codebase, CDPipeline, Stage, PipelineRun])

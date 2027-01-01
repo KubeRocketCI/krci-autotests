@@ -10,7 +10,7 @@ they repair.
 from krci_testkit.clients import credential_secrets
 from krci_testkit.clusters import Cluster
 from krci_testkit.errors import NotFound
-from krci_testkit.models import GitServer, base_url_of
+from krci_testkit.models import GitServer
 
 
 def connected_git_server(cluster: Cluster, name: str) -> GitServer:
@@ -18,7 +18,8 @@ def connected_git_server(cluster: Cluster, name: str) -> GitServer:
 
     name comes from KRCI_GIT_SERVER (required) and picks the GitServer by CR name.
     Raises NotFound when the server exists but reports a status error (the message
-    carries it) or reports itself disconnected."""
+    carries it) or reports itself disconnected. Raises Malformed when it does not
+    fit the generated model."""
     git_server = cluster.get(GitServer, name)
     status = git_server.status
     if status and status.error:
@@ -29,7 +30,7 @@ def connected_git_server(cluster: Cluster, name: str) -> GitServer:
 
 
 def repository_url(git_server: GitServer, git_url_path: str) -> str:
-    return f"{base_url_of(git_server)}/{git_url_path.strip('/')}.git"
+    return f"{git_server.spec.url}/{git_url_path.strip('/')}.git"
 
 
 def git_credentials(cluster: Cluster, git_server: GitServer) -> dict[str, str]:

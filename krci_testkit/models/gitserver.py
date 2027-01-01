@@ -21,41 +21,25 @@ class SecretRef(BaseModel):
 
 
 class Spec(BaseModel):
-    gitHost: str | None = Field(
-        default=None, description='GitHost is not used, removed in 3.19. Use url.'
-    )
     gitProvider: GitProvider = Field(
         default=GitProvider.github,
         description='GitProvider is a git provider type. It can be gerrit, gitlab, github or bitbucket. Default value is github.',
     )
-    gitUser: str | None = Field(
-        default=None, description='GitUser is not used, removed in 3.19.'
-    )
-    httpsPort: int | None = Field(
-        default=None, description='HttpsPort is not used, removed in 3.19. Use url.'
-    )
-    nameSshKeySecret: str | None = Field(
-        default=None,
-        description='NameSshKeySecret is not used, removed in 3.19. Use secretRef.',
-    )
-    secretRef: SecretRef | None = Field(
-        default=None,
-        description='SecretRef references the GitServer secret in the namespace of the GitServer.\nGit operations use HTTPS only.\nA GitServer needs secretRef: without it, its status has an error that gives the correction.\nRequired keys:\n  - token: Git provider access token, used as the HTTPS Git password and the API token\n  - username: Git user for HTTPS\n  - secretString: Webhook secret for validating webhook requests',
+    secretRef: SecretRef = Field(
+        ...,
+        description='SecretRef references the GitServer secret in the namespace of the GitServer.\nGit operations use HTTPS only.\nRequired keys:\n  - token: Git provider access token, used as the HTTPS Git password and the API token.\n    GitHub: a GitHub App installation token. Gerrit: the HTTP credential of the user. Bitbucket: the raw API token.\n  - username: Git user for HTTPS\n  - secretString: Webhook secret for validating webhook requests',
     )
     skipWebhookSSLVerification: bool | None = Field(
         default=None,
         description='SkipWebhookSSLVerification is a flag to skip webhook tls verification.',
     )
-    sshPort: int | None = Field(
-        default=None, description='SshPort is not used, removed in 3.19.'
-    )
     tektonDisabled: bool | None = Field(
         default=None,
         description="TektonDisabled disables creation of Tekton EventListener and associated\nIngress/Route resources for this GitServer.\nUse this when the git provider's native CI (e.g. GitLab CI, GitHub Actions)\nis used instead of Tekton, or when webhook endpoints are managed externally.",
     )
-    url: constr(max_length=512) | None = Field(
-        default=None,
-        description='URL is the address of the Git server: https://host or https://host:port.\nThe host is a DNS name in lower case with at least one letter, an IPv4 address or an IPv6 address in brackets.\nThe port is from 1 to 65535 and not 443.\nNo credentials, path, final slash, query or fragment.\nWith gitProvider bitbucket it is https://bitbucket.org.\nA GitServer needs url: without it, its status has an error that gives the correction.',
+    url: constr(max_length=512) = Field(
+        ...,
+        description='URL is the address of the Git server: https://host or https://host:port.\nThe host is a DNS name in lower case with at least one letter, an IPv4 address or an IPv6 address in brackets.\nThe port is from 1 to 65535 and not 443.\nNo credentials, path, final slash, query or fragment.\nWith gitProvider bitbucket it is https://bitbucket.org.',
         examples=['https://git.example.com:8443'],
     )
     webhookUrl: str | None = Field(

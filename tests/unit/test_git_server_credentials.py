@@ -12,7 +12,7 @@ from krci_testkit.models import GitServer
 from tests.unit.vcs_mock import Recorder, raising_frame
 
 
-def _git_server(*, secret_ref: bool = True) -> GitServer:
+def _git_server() -> GitServer:
     return GitServer.model_validate(
         {
             "apiVersion": "v2.edp.epam.com/v1",
@@ -21,7 +21,7 @@ def _git_server(*, secret_ref: bool = True) -> GitServer:
             "spec": {
                 "url": "https://github.com",
                 "gitProvider": "github",
-                **({"secretRef": {"name": "ci-github-app"}} if secret_ref else {}),
+                "secretRef": {"name": "ci-github-app"},
             },
         }
     )
@@ -119,8 +119,3 @@ def test_a_refused_token_fails_the_ping(status: int):
 
     with pytest.raises(Exception, match=f"Client error '{status}"):
         _client(_git_server(), secrets, recorder).ping()
-
-
-def test_git_server_without_secret_ref_is_refused():
-    with pytest.raises(MissingCredential, match="GitServer/github names no secretRef"):
-        _client(_git_server(secret_ref=False), _Secrets(), Recorder({}))

@@ -16,11 +16,11 @@ _over_self_hosted_urls = pytest.mark.parametrize(
 )
 
 
-def _git_server(provider: str = "gitlab", **spec: object) -> GitServer:
+def _git_server(provider: str = "gitlab", *, url: str) -> GitServer:
     return GitServer.model_validate(
         {
             "metadata": {"name": "git"},
-            "spec": {"gitProvider": provider, "secretRef": {"name": "app"}, **spec},
+            "spec": {"gitProvider": provider, "secretRef": {"name": "app"}, "url": url},
         }
     )
 
@@ -65,15 +65,3 @@ def test_a_self_hosted_api_is_under_the_url_of_the_gitserver(
 )
 def test_a_cloud_api_has_its_own_address(provider: str, url: str, address: str) -> None:
     assert _pinged_address(provider, url, urlsplit(address).path) == address
-
-
-@pytest.mark.parametrize("spec", [{}, {"url": ""}], ids=["absent", "empty"])
-def test_the_clone_url_needs_the_url_of_the_gitserver(spec: dict[str, str]) -> None:
-    with pytest.raises(ValueError, match=r"GitServer/git has no spec\.url.*3\.18 or later"):
-        repository_url(_git_server(**spec), "/owner/app")
-
-
-@pytest.mark.parametrize("api_url", [None, "https://api.example.com"], ids=["derived", "override"])
-def test_a_client_needs_the_url_of_the_gitserver(api_url: str | None) -> None:
-    with pytest.raises(ValueError, match=r"GitServer/git has no spec\.url"):
-        vcs_client(_git_server(), lambda: pytest.fail("the secret was read"), api_url=api_url)

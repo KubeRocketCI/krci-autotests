@@ -5,7 +5,7 @@ from typing import cast
 import pytest
 
 from krci_testkit.clusters import Cluster
-from krci_testkit.errors import NotFound
+from krci_testkit.errors import Malformed, NotFound
 from krci_testkit.git_servers import connected_git_server
 from krci_testkit.models import GitServer
 
@@ -43,3 +43,20 @@ def test_a_connected_server_without_an_error_is_returned():
     cluster = _cluster_with({"connected": True, "error": ""})
 
     assert connected_git_server(cluster, "github").spec.url == "https://github.com"
+
+
+@pytest.mark.parametrize("missing", ["url", "secretRef"])
+def test_a_server_without_a_required_field_is_refused_by_name(
+    missing: str, monkeypatch: pytest.MonkeyPatch
+):
+    spec = {"url": "https://github.com", "secretRef": {"name": "app"}}
+    del spec[missing]
+    cluster = object.__new__(Cluster)
+    monkeypatch.setattr(
+        cluster, "get_raw", lambda model, name: {"metadata": {"name": name}, "spec": spec}
+    )
+
+    with pytest.raises(
+        Malformed, match=rf"(?s)GitServer/github: .*spec\.{missing}\n  Field required"
+    ):
+        connected_git_server(cluster, "github")
